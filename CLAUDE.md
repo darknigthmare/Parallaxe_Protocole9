@@ -17,3 +17,13 @@ disponibles dans la session avant d'être invoqués.
 
 ## Workflows locaux Parallaxe
 Consulter `.claude/skills/p9-reprise/SKILL.md`, puis le workflow ciblé p9-anomalies, p9-scene, p9-coop-radio ou p9-livraison. Les copies sous `.agents/skills` sont les miroirs Codex, pas d’autres règles. `npm run test:skills` contrôle leur intégrité. Aucun hook ni plugin global n’est activé par ces fichiers.
+
+<!-- BEGIN:assistant-skills -->
+## Compétences de projet
+
+- Appliquer [Ponytail](.claude/skills/ponytail/SKILL.md) aux tâches de code et de revue. Chercher la solution complète la plus simple et la vérifier.
+- Suivre [Caveman](.claude/skills/caveman/SKILL.md) pour des réponses de travail concises dans la langue demandée. Préserver la précision, les explications demandées et le style des livrables.
+- Pour retrouver une décision antérieure, consulter [Claude-Mem](.claude/skills/claude-mem/SKILL.md) dans le projet courant si le service est disponible. Sinon, utiliser la documentation et l’historique Git.
+
+Respecter les préférences explicites de la session et les consignes du projet. Voir les [sources et conditions d’activation locale](.ai-tools/assistant-skills/README.md).
+<!-- END:assistant-skills -->
