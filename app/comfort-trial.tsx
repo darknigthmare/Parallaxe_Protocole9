@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import type {ScenePose} from "@/src/game/scene";
 
 const KEY = "parallaxe-comfort-trial";
@@ -19,13 +19,13 @@ export function trialReport(r: Result) {
 
 /** In the corridor: where to walk, and a way out at any moment. */
 export function TrialPanel({trial, pose, onWalked, onNext, onStop, nextKey}: {trial: Trial; pose: () => ScenePose | undefined; onWalked: () => void; onNext: () => void; onStop: () => void; nextKey: string}) {
-  const [far, setFar] = useState(false), done = trial.pass !== 2 && trial.walked[trial.pass];
+  const [far, setFar] = useState(false), done = trial.pass !== 2 && trial.walked[trial.pass], panel = useRef<HTMLElement>(null);
   useEffect(() => {
     let there = false;
-    const id = setInterval(() => { const z = pose()?.z; if (z === undefined) return; if (z < -11 && !there) { there = true; setFar(true); } if (there && z > 6) onWalked(); }, 250);
+    const id = setInterval(() => { const z = pose()?.z; if (z === undefined) return; if (panel.current) panel.current.dataset.z = z.toFixed(1); if (z < -11 && !there) { there = true; setFar(true); } if (there && z > 6) onWalked(); }, 250);
     return () => clearInterval(id);
   }, [pose, onWalked, trial.pass]);
-  return <aside className="trial-panel" data-pass={trial.pass + 1} data-done={done}>
+  return <aside ref={panel} className="trial-panel" data-pass={trial.pass + 1} data-done={done}>
     <strong>PASSAGE {trial.pass + 1} / 2</strong>
     <p role="status">{done ? `Passage terminé. ${nextKey} pour continuer.` : far ? "Revenez maintenant à l’entrée." : "Marchez jusqu’à la porte du fond, puis revenez."}</p>
     <div><button type="button" className="outline-button" onClick={onStop}>Arrêter (Échap)</button><button type="button" className="solid-button" disabled={!done} onClick={onNext}>{trial.pass ? "Répondre" : "Passage 2"}</button></div>

@@ -122,17 +122,25 @@ try{
   if(only==='all'||only==='trial'){
   const t=await open('Essai');
   const start=async()=>{await t.click('.menu-secondary button','Paramètres');await t.wait("document.querySelector('[data-comfort-trial]')");await t.click('[data-comfort-trial]');await t.click('.modal-trial .solid-button','Commencer');await t.wait("document.querySelector('.trial-panel[data-pass=\"1\"]')&&document.querySelector('.in-trial')");};
+  const hold=(type,key,code,n)=>t.b.call('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:n}),turned=[];
+  // A lost key must be told apart from a slow renderer when a remote run fails.
+  await t.b.evaluate("(()=>{const q=window.__trial={events:[],frames:0,resizes:0};addEventListener('resize',()=>q.resizes++);for(const k of ['keydown','keyup','blur','focus','resize'])addEventListener(k,e=>setTimeout(()=>q.events.push([Math.round(performance.now()),k,e.code??'',e.defaultPrevented,document.hasFocus(),document.activeElement?.tagName].join(' '))),true);(function f(){q.frames++;requestAnimationFrame(f);})();})()");
+  const walk=async condition=>{try{await t.wait(condition,60000);}catch(error){report.trial=await t.b.evaluate("({events:__trial.events.slice(-30),frames:__trial.frames,now:Math.round(performance.now()),focused:document.hasFocus(),z:document.querySelector('.trial-panel')?.dataset.z})");console.error(JSON.stringify(report.trial));throw error;}};
   await start();await t.capture('comfort-trial.png');
+  await hold('keyDown','w','KeyW',87);await walk("Number(document.querySelector('.trial-panel')?.dataset.z)<8");await hold('keyUp','w','KeyW',87);
   await t.key('Escape','Escape',27);await t.wait("document.querySelector('.modal-trial .trial-choices')&&!document.querySelector('.in-trial')");report.checks.push('Escape stops the comfort trial at once');
   await t.click('.modal-top .icon-button');await t.wait("!document.querySelector('.modal-panel')&&document.querySelector('.primary-action')");assert.equal(await t.b.evaluate("localStorage.getItem('parallaxe-comfort-trial')"),null,'Nothing is kept without an answer');
   // A real walk on held keys: to the far door and back, twice.
   // Fewer pixels: the software renderer moves at most .05 s per drawn frame.
+  // The game releases held keys on a resize: let it be handled before pressing any.
+  const sized=await t.b.evaluate("__trial.resizes");
   await t.b.call('Emulation.setDeviceMetricsOverride',{width:640,height:400,deviceScaleFactor:1,mobile:false});
-  await start();const hold=(type,key,code,n)=>t.b.call('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:n}),turned=[];
+  await t.wait(`innerWidth===640&&__trial.resizes>${sized}`);
+  await start();await walk("Number(document.querySelector('.trial-panel')?.dataset.z)>8.5");report.checks.push('a new trial starts again from the entrance');
   for(const pass of [1,2]){
     await t.wait(`document.querySelector('.trial-panel[data-pass="${pass}"][data-done=false]')`);
-    await hold('keyDown','Shift','ShiftLeft',16);await hold('keyDown','w','KeyW',87);await t.wait("document.querySelector('.trial-panel p')?.textContent.includes('Revenez')",60000);await hold('keyUp','w','KeyW',87);
-    await hold('keyDown','s','KeyS',83);await t.wait("document.querySelector('.trial-panel')?.dataset.done==='true'",60000);await hold('keyUp','s','KeyS',83);await hold('keyUp','Shift','ShiftLeft',16);turned.push(pass);await t.key('e','KeyE',69);
+    await hold('keyDown','Shift','ShiftLeft',16);await hold('keyDown','w','KeyW',87);await walk("document.querySelector('.trial-panel p')?.textContent.includes('Revenez')");await hold('keyUp','w','KeyW',87);
+    await hold('keyDown','s','KeyS',83);await walk("document.querySelector('.trial-panel')?.dataset.done==='true'");await hold('keyUp','s','KeyS',83);await hold('keyUp','Shift','ShiftLeft',16);turned.push(pass);await t.key('e','KeyE',69);
   }
   await t.wait("document.querySelector('.modal-trial .trial-choices')");await t.b.call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await t.click('.trial-choices button','Aucune');await t.click('.trial-choices button','Le second');await t.capture('comfort-trial-questions.png');await t.click('.modal-trial .solid-button','Voir');
   await t.wait("document.querySelector('.trial-report')?.textContent.includes('2/2')");const kept=await t.b.evaluate("localStorage.getItem('parallaxe-comfort-trial')");assert.deepEqual(Object.keys(JSON.parse(kept)).sort(),['at','discomfort','fov','longFirst','longer','stopped','walked']);
