@@ -49,6 +49,7 @@
     "test:browser-runtime": "node tests/browser-runtime.mjs",
     "test:records": "node tests/mission-records.test.mjs && node tests/concordance-scene.test.mjs && node tests/epilogue-scenes.test.mjs && python3 scripts/validate-concordance-workbook.py",
     "test:browser-records": "node tests/browser-records.mjs",
+    "progress": "node scripts/progress.mjs",
     "test:modes": "node tests/team-modes.test.mjs",
     "test:comfort": "node tests/comfort-image.test.mjs",
     "test:browser-modes": "node tests/browser-modes.mjs",

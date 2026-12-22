@@ -30,7 +30,7 @@
       "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
     },
     "W15": {
-      "etat": "Relief procédural, occlusion ambiante, halo et vignette bornés (A19, A22, A28).",
+      "etat": "Relief procédural, occlusion ambiante, halo et vignette bornés (A22 ; A19 et A28 restent partiels).",
       "prochaine_recette": "Comparer les images sur écrans et GPU réels ; vérifier que chaque indice reste lisible effets actifs.",
       "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
     },
@@ -51,18 +51,29 @@
     }
   },
   "implemented_pending_human_reception": [
-    "A19",
+    "A21",
     "A22",
     "A26",
-    "A28",
     "A32",
     "C15",
+    "H18",
     "K23",
     "K24",
+    "L18",
     "L19",
+    "L20",
+    "N10",
     "P22",
+    "P24",
+    "R25",
     "S10",
+    "S12",
+    "S17",
     "Z14"
   ],
-  "closed_by_this_delivery": 0
+  "closed_by_this_delivery": 0,
+  "partial": {
+    "A19": "Relief procédural seulement ; pas de chaîne de textures complète.",
+    "A28": "Aucune texture 2K/4K produite."
+  }
 }

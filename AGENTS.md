@@ -1,3 +1,10 @@
+## Standard de compte rendu — à chaque livraison
+Demande permanente de l’utilisateur. Terminer chaque compte rendu par :
+1. **Progression** : les trois mesures et l’évolution données par `npm run progress`, plus l’écart depuis le lot précédent. Ne jamais estimer un pourcentage à la main.
+2. **Suggestions** : trois à cinq actions classées par intérêt, avec pour chacune le gain pour le joueur et ce qui la bloque. Mettre en tête celle qui est recommandée.
+
+Quand une fiche devient jouable, l’ajouter avec sa preuve dans `docs/progression.json`. Ne pas y inscrire une version partielle ni un essai humain non réalisé. Meshy : refusé par l’utilisateur le 22 décembre 2026, ne pas le lancer ni le reproposer sans nouvelle demande.
+
 ## Reprise Bible — 22 décembre 2026
 Base 685864c. Lire `docs/QA_BIBLE_20261222.md`. Les règles d’équipe (`RunRules`) sont facultatives : ne jamais modifier le premier tirage, ni combiner un effet de pièce entière. `run.second` est aussi secret que le premier cas. P0 (`presence.ts`) est publique, avance côté serveur et n’est jamais une anomalie ni un support inspectable. Une photo ne part qu’après le verdict et n’est servie que par `?photos=1`. Le canal de proximité est un gain d’écoute, pas un secret. `profile.ts` ne débloque que des textes et des couleurs. Post-traitement : exposition fixe, rien qui varie dans le temps. Départ de passage : chaque slot a sa place, ne pas remettre tout le monde à x=0. Tests : `test:modes`, `test:comfort`, `test:scene`, `test:browser-modes` (`coop` ou `finale` pour une moitié). Classeur Excel non régénéré.
 
