@@ -1,9 +1,9 @@
-export type LevelId='hotel'|'metro'|'clinic'|'cabin'|'observatory';
+export type LevelId='hotel'|'metro'|'clinic'|'cabin'|'observatory'|'archives';
 export type GameMode='campaign'|'single';
 export type Level={id:LevelId;name:string;subtitle:string;description:string;baseline:string[]};
 export const LEVEL_ORDER:LevelId[]=['hotel','metro','clinic'];
 /** Optional locations never extend an existing campaign or change its save checkpoints. */
-export const SELECTABLE_LEVELS:LevelId[]=[...LEVEL_ORDER,'cabin','observatory'];
+export const SELECTABLE_LEVELS:LevelId[]=[...LEVEL_ORDER,'cabin','observatory','archives'];
 export const LEVELS:Record<LevelId,Level>={
   hotel:{id:'hotel',name:'Saint-Clair',subtitle:'01 · L’hôtel sans neuvième étage',description:'Un hôtel désert sous la pluie. Des boiseries, des chambres closes et un service qui ne s’arrête jamais.',baseline:[
     'Les chambres 901, 902, 903 et 904 sont fermées. Le chariot et sa valise restent au sol.',
@@ -32,11 +32,23 @@ export const LEVELS:Record<LevelId,Level>={
     'Le code de relais peut changer entre passages, mais doit être identique pour tous dans le même passage.',
     'L’étalonnage radio transmet 1, 2, 3. Comparez les transcriptions si le son n’est pas disponible.',
   ]},
-  observatory:{id:'observatory',name:'Observatoire 09',subtitle:'05 · La galerie terrestre',description:'Un observatoire de montagne : optique fixe, volets métalliques et relief nocturne au-delà de la baie.',baseline:[
+  observatory:{id:'observatory',name:'Observatoire 09',subtitle:'05 · La galerie terrestre',description:'Un observatoire côtier : optique fixe, volets métalliques, un cap et la mer nocturne au-delà de la baie.',baseline:[
     'La baie O9 donne sur un relief terrestre nocturne et un ciel étoilé. Aucun grand disque planétaire ne domine l’horizon.',
+    'La mer, le cap, les quatre récifs et la bouée à feu fixe occupent toujours la même place. La lune reste une lueur voilée, jamais un disque.',
+    'Le ciel, la pluie, la brume et la houle changent normalement entre passages, mais la météo est la même pour toute l’équipe dans un passage. La lecture de la baie la nomme.',
     'E sur la commande ouvre ou ferme les deux volets ensemble. E sur la baie lit votre propre horizon, une fois les volets ouverts.',
     'Le télescope reste fixe. Le chemin central, les fenêtres et les limites de déplacement sont identiques pour tous.',
     'Le terminal est au fond. Le miroir reproduit le corps et le relais permet le même contrôle radio que les autres lieux.',
+  ]},
+  archives:{id:'archives',name:'Dépôt d’archives',subtitle:'06 · Le puits de pluie',description:'Un dépôt enterré, ses rayonnages mobiles et un puits ouvert sur la pluie. Deux feuilles contradictoires y sont conservées côte à côte.',baseline:[
+    'Sept rayonnages mobiles 09-A à 09-G restent immobiles, quatre à gauche et trois à droite. L’allée centrale est libre jusqu’au terminal.',
+    'La pluie tombe dans le puits à gauche. L’eau du bassin reste au repère 09 et le bassin ne contient aucun objet.',
+    'La force de la pluie change normalement entre passages, mais elle est la même pour toute l’équipe dans un passage. La lecture du puits la nomme.',
+    'Le microfilm M9 porte RELEVÉ 09 et une date du 26 ou du 27 octobre 2026. La date peut changer entre passages mais doit concorder entre inspecteurs.',
+    'La table C9 porte DOSSIER 09 et le tampon VALIDÉ ou REFUSÉ. Le tampon peut changer entre passages mais doit concorder entre inspecteurs.',
+    'Les feuilles A et B du mur droit se contredisent toujours : A décrit un tableau vide, B un paysage. Cette contradiction est la référence.',
+    'Les lampes sont chaudes et stables, la lumière du puits est froide. Le guichet vitré est vide et le miroir reproduit votre corps.',
+    'Le code RELAIS peut varier entre passages mais doit être identique pour tous dans le même passage. L’étalonnage radio transmet 1, 2, 3.',
   ]},
   cabin:{id:'cabin',name:'Chalet de service',subtitle:'04 · Le module témoin',description:'Un chalet de bois assemblé dans un hangar silencieux. La table de contrôle, le foyer froid et les fenêtres donnent des repères à comparer.',baseline:[
     'La table possède quatre pieds et un plateau de 2,10 m sur 1,40 m, éloigné des deux murs. La tasse et le carnet reposent dessus.',
@@ -49,6 +61,7 @@ export const LEVELS:Record<LevelId,Level>={
   ]},
 };
 LEVELS.hotel.baseline.push(
+  'La cour derrière la fenêtre est toujours sous la pluie. Sa force et une lueur d’orage lointaine changent normalement entre passages ; elles sont communes à toute l’équipe.',
   'Bureau D2 près de l’entrée : chambre assignée 204 ou 205, dossier 09 VALIDÉ ou REFUSÉ, journal du 26 ou du 27 octobre 2026. Ces valeurs varient entre passages mais doivent concorder entre joueurs dans un même passage. E permet une lecture agrandie.',
   'Consigne C9 sur le mur droit : deux valises A et B, avec les étiquettes 09 et 18. Leur attribution peut changer entre passages ; comparez les mêmes côtés de la consigne.',
   'Poste 09 sur le mur gauche vers le fond : le sable descend, la vapeur de la tasse monte, une seule clé 09 est suspendue au râtelier.',
@@ -79,5 +92,5 @@ Object.values(LEVELS).forEach(level=>level.baseline.push(
   'Le contrôle radio émet le code RELAIS en tonalités téléphoniques puis 1, 2, 3, un clic de clôture et le silence. Les deux canaux sont présents ; comparez le relevé écrit si nécessaire.',
 ));
 Object.values(LEVELS).forEach(level=>level.baseline.push('La flèche et l’heure du panneau SYNCHRO peuvent changer entre passages, mais doivent être identiques pour tous les inspecteurs d’un même passage.'));
-export function isLevelId(value:unknown):value is LevelId{return value==='hotel'||value==='metro'||value==='clinic'||value==='cabin'||value==='observatory';}
+export function isLevelId(value:unknown):value is LevelId{return value==='hotel'||value==='metro'||value==='clinic'||value==='cabin'||value==='observatory'||value==='archives';}
 export function getLevel(value?:unknown):Level{return LEVELS[isLevelId(value)?value:'hotel'];}

@@ -200,7 +200,7 @@ try{
   for(const c of [voicePeer,voiceHost])await action({action:'leave',code:voiceHost.code},c.token);
   const journeys=[];
   for(const players of [2,4])journeys.push(await verifyHTTPJourney(origin,{mode:'campaign',players,exerciseMistake:true}));
-  for(const [index,levelId] of ['hotel','metro','clinic','cabin','observatory'].entries())journeys.push(await verifyHTTPJourney(origin,{mode:'single',levelId,players:2+index%3,exerciseMistake:levelId==='cabin'}));
+  for(const [index,levelId] of ['hotel','metro','clinic','cabin','observatory','archives'].entries())journeys.push(await verifyHTTPJourney(origin,{mode:'single',levelId,players:2+index%3,exerciseMistake:levelId==='cabin'}));
   console.log(JSON.stringify({fullJourneys:journeys},null,2));
   console.log(JSON.stringify({portable:'passed',checks:[
     'precompiled package starts without node_modules',

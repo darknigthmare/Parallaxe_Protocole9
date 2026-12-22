@@ -1,4 +1,5 @@
 import type { LevelId } from './levels';
+import type { Weather } from './weather';
 import { AcousticAudio } from './acoustic-audio';
 import type { AcousticFrame, AcousticPose } from './acoustic-state';
 
@@ -14,11 +15,15 @@ export class Atmosphere {
   private location: LevelId = 'hotel';
   private oscillators: OscillatorNode[] = [];
   private airFilter: BiquadFilterNode | null = null;
+  private weather: Weather | null = null;
+  private rainGain: GainNode | null = null;
+  private surfGain: GainNode | null = null;
   private profiles = {
     hotel: { frequencies: [47, 94.07, 141.03], air: 290, step: [65, 28, .09, .10] },
     metro: { frequencies: [41.2, 82.45, 247.15], air: 720, step: [112, 44, .12, .085] },
     clinic: { frequencies: [52, 104.03, 208.05], air: 440, step: [88, 36, .075, .075] },
     observatory: { frequencies: [32.7, 65.43, 130.81], air: 360, step: [96, 35, .085, .075] },
+    archives: { frequencies: [38.9, 77.8, 116.54], air: 640, step: [84, 33, .11, .08] },
     cabin: { frequencies: [36.7, 73.45, 146.83], air: 185, step: [79, 31, .13, .085] },
   };
 
@@ -53,6 +58,13 @@ export class Atmosphere {
       const filter=this.airFilter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=this.profiles[this.location].air;
       const g=c.createGain();g.gain.value=0.8;
       noise.connect(filter).connect(g).connect(ambient);noise.start();
+      // Public weather bed: hiss of the archive well, slow surf under the observatory.
+      const band=(type:BiquadFilterType,frequency:number)=>{const f=c.createBiquadFilter();f.type=type;f.frequency.value=frequency;const level=c.createGain();level.gain.value=0;noise.connect(f).connect(level).connect(out);return level;};
+      this.rainGain=band('highpass',1500);
+      const surf=band('lowpass',520),swell=c.createGain(),slow=c.createOscillator(),depth=c.createGain();
+      this.surfGain=c.createGain();this.surfGain.gain.value=0;surf.disconnect();surf.gain.value=1;swell.gain.value=.6;slow.frequency.value=.09;depth.gain.value=.4;
+      slow.connect(depth).connect(swell.gain);surf.connect(swell).connect(this.surfGain).connect(out);slow.start();
+      this.applyWeather();
     }
     if(this.context.state==='suspended') await this.context.resume().catch(()=>{});
   }
@@ -70,6 +82,13 @@ export class Atmosphere {
     this.oscillators.forEach((osc,index)=>osc.frequency.setTargetAtTime(profile.frequencies[index],c.currentTime,.8));
     this.airFilter?.frequency.setTargetAtTime(profile.air,c.currentTime,.8);
   }
+  /** Same value for the whole team. Saint-Clair keeps its rain silent here: it is an inspected sound there. */
+  setWeather(weather:Weather|null){this.weather=weather;this.applyWeather();}
+  private applyWeather(){
+    const c=this.context;if(!c)return;
+    this.rainGain?.gain.setTargetAtTime(this.location==='archives'?(this.weather?.rain??0)*2.2:0,c.currentTime,1.2);
+    this.surfGain?.gain.setTargetAtTime(this.location==='observatory'?.20+(this.weather?.swell??0)*.42:0,c.currentTime,1.2);
+  }
   tension(level:number){if(this.drone&&this.context)this.drone.gain.setTargetAtTime(0.05+Math.min(1,level)*0.05,this.context.currentTime,2);}
   tone(kind:'signal'|'good'|'bad'|'click'|'step') {
     const c=this.context;if(!c||!this.master)return;
@@ -84,5 +103,5 @@ export class Atmosphere {
     o.connect(g).connect(this.master);o.start();o.stop(t+values[2]+0.05);
     o.onended=()=>{o.disconnect();g.disconnect();};
   }
-  dispose(){this.observations?.dispose();this.observations=null;this.context?.close().catch(()=>{});this.context=null;this.oscillators=[];this.airFilter=null;this.master=null;this.drone=null;}
+  dispose(){this.observations?.dispose();this.observations=null;this.context?.close().catch(()=>{});this.context=null;this.oscillators=[];this.airFilter=null;this.master=null;this.drone=null;this.rainGain=null;this.surfGain=null;}
 }

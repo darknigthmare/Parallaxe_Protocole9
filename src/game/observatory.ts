@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Reflector } from 'three/addons/objects/Reflector.js';
 import type { InspectionReading } from './inspection-data';
+import type { Weather } from './weather';
+import { createCoast, createWeatherKit, type WeatherQuality } from './weather-world';
 
 type ReflectionFactory = (w:number,h:number,tint?:number,opacity?:number)=>Reflector;
 /** Optional, traversable terrestrial observatory. Shared shutters, private sky; no moving collision. */
@@ -38,22 +40,11 @@ export function createObservatoryWorld(reflection:ReflectionFactory) {
   for(const y of [.80,3.28])box(5.28,.12,.35,0,y,0,steel,bay);
   box(5.0,.12,.65,0,.80,.12,warm,bay);
   // All exterior geometry is in world space behind the opening and never in the HUD.
-  const outside=new THREE.Group();outside.name='O9 — relief terrestre nocturne';bay.add(outside);
-  const skyMat=new THREE.MeshBasicMaterial({color:0x0c1425,fog:false});materials.add(skyMat);
-  box(54,28,.1,0,5,-35,skyMat,outside);
-  for(let i=0;i<17;i++){
-    const height=2.2+Math.sin(i*2.1)*.7+Math.cos(i*.72)*.8;
-    const g=new THREE.ConeGeometry(3.8,height,4);const m=new THREE.MeshBasicMaterial({color:i%2?0x263744:0x1a2b38,fog:false});
-    const peak=mesh(g,m,outside);peak.position.set(-25+i*3.1,height/2-1.15,-20-(i%3)*2);peak.rotation.y=i*.23;peak.castShadow=false;
-  }
-  const starMat=new THREE.MeshBasicMaterial({color:0xcbd9e0,fog:false});materials.add(starMat);
-  for(let i=0;i<38;i++){const star=mesh(new THREE.SphereGeometry(.025,5,4),starMat,outside);star.position.set(Math.sin(i*17.2)*23,4+((i*23)%140)/12,-32);star.castShadow=false;}
-  const planetTexture=(()=>{const c=document.createElement('canvas');c.width=512;c.height=256;const ctx=c.getContext('2d')!;ctx.fillStyle='#335c73';ctx.fillRect(0,0,512,256);
-    for(let i=0;i<140;i++){const x=(i*71.3)%512,y=20+((i*43.7)%217);ctx.fillStyle=i%4?'#859783':'#b1b59b';ctx.beginPath();ctx.ellipse(x,y,8+(i%9)*2,4+(i%5)*2,i*.7,0,Math.PI*2);ctx.fill();}
-    for(let i=0;i<28;i++){ctx.fillStyle='rgba(231,234,216,.42)';ctx.beginPath();ctx.ellipse((i*67)%512,(i*39)%256,45,6,Math.sin(i)*.3,0,Math.PI*2);ctx.fill();}
-    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;textures.add(t);return t;})();
-  const planet=mesh(new THREE.SphereGeometry(6.8,48,32),new THREE.MeshBasicMaterial({map:planetTexture,color:0xb0c4cc,fog:false}),outside);
-  planet.name='O9 — planète privée';planet.position.set(.6,5.5,-22);planet.rotation.z=.16;planet.rotation.y=.6;planet.castShadow=false;
+  // Sky, sea and coastline are public; only the planet belongs to a personal view.
+  const PLANET=new THREE.Vector4(1.2,9.7,-46,14.2),kit=createWeatherKit(),coast=createCoast(kit,PLANET),outside=coast.root;bay.add(outside);
+  let weather:Weather|null=null;
+  const planet=kit.planet(PLANET.w);outside.add(planet);
+  planet.name='O9 — planète privée';planet.position.set(PLANET.x,PLANET.y,PLANET.z);planet.rotation.z=.16;planet.rotation.y=.6;planet.castShadow=false;
   const shutterMat=mat({color:0x435b6a,metalness:.7,roughness:.55});
   const shutters=[-1,1].map(side=>{const g=new THREE.Group();g.name=`O9 — volet ${side}`;bay.add(g);box(2.66,2.36,.09,0,2.04,.14,shutterMat,g);for(let y=1.04;y<3.2;y+=.25)box(2.5,.035,.05,0,y,.20,steel,g);return g;});
   // Public control is separated from the reading zone: E opens/closes; E on glass reads the horizon.
@@ -81,7 +72,7 @@ export function createObservatoryWorld(reflection:ReflectionFactory) {
   // A second small control glass preserves the common two-surface budget.
   const glassFrame=wallGroup(-1,-12.25);box(2.2,2.0,.12,0,2.03,.02,dark,glassFrame);
   const glass=reflection(2.12,1.84,0x758894,1);glass.position.set(0,2.03,.10);glassFrame.add(glass);reflectors.push(glass);tag(glassFrame,'window','Vitre de contrôle intérieur O9');
-  function apply(){shutters.forEach((g,i)=>{g.position.x=(i?1:-1)*(1.31+opening*2.65);});planet.visible=effects.has('observatory_earth')&&opening>.001;}
+  function apply(){shutters.forEach((g,i)=>{g.position.x=(i?1:-1)*(1.31+opening*2.65);});outside.visible=opening>.001;planet.visible=effects.has('observatory_earth')&&outside.visible;kit.uniforms.uPlanet.value=Number(planet.visible);}
   function setOpening(value:number){if(disposed)return;opening=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;apply();}
   function setView(next:Set<string>,code='0909'){
     if(disposed)return;effects=new Set(next);const valid=/^\d{4}$/.test(code)?code:'0909';
@@ -90,9 +81,12 @@ export function createObservatoryWorld(reflection:ReflectionFactory) {
   }
   function getReading(target?:{id:string;label:string}|null):InspectionReading|null{
     if(disposed||!target||!['observatory-window','observatory-shutters'].includes(target.id))return null;
-    return {title:'Baie O9',location:'Observatoire terrestre, depuis la galerie',lines:opening<.98?['VOLETS '+Math.round(opening*100)+' % OUVERTS','Attendez l’ouverture complète pour comparer le même horizon.']:['VOLETS OUVERTS','RELIEF TERRESTRE NOCTURNE FIXE',planet.visible?'UN GRAND DISQUE PLANÉTAIRE AU-DESSUS DU RELIEF, DERRIÈRE LE CADRE':'CIEL ÉTOILÉ, SANS GRAND DISQUE AU-DESSUS DU RELIEF']};
+    return {title:'Baie O9',location:'Observatoire terrestre, depuis la galerie',lines:opening<.98?['VOLETS '+Math.round(opening*100)+' % OUVERTS','Attendez l’ouverture complète pour comparer le même horizon.']:['VOLETS OUVERTS','RELIEF TERRESTRE NOCTURNE FIXE',planet.visible?'UN GRAND DISQUE PLANÉTAIRE AU-DESSUS DU RELIEF, DERRIÈRE LE CADRE':'CIEL ÉTOILÉ, SANS GRAND DISQUE AU-DESSUS DU RELIEF',...(weather?['MÉTÉO DU PASSAGE, COMMUNE À L’ÉQUIPE : '+weather.label]:[])]};
   }
-  function dispose(){if(disposed)return;disposed=true;root.traverse(o=>{const m=o as THREE.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)(Array.isArray(m.material)?m.material:[m.material]).forEach(v=>materials.add(v));});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());reflectors.forEach(r=>r.getRenderTarget().dispose());root.clear();}
+  function dispose(){if(disposed)return;disposed=true;coast.dispose();kit.dispose();root.traverse(o=>{const m=o as THREE.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)(Array.isArray(m.material)?m.material:[m.material]).forEach(v=>materials.add(v));});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());reflectors.forEach(r=>r.getRenderTarget().dispose());root.clear();}
+  function setWeather(next:Weather|null,reduceMotion=false){if(disposed)return;weather=next;kit.setWeather(next,reduceMotion);}
+  // Nothing outside is visible behind closed shutters, so nothing outside is computed either.
+  function update(time:number){if(disposed||!outside.visible)return;kit.update(time);coast.update();}
   setView(new Set());setOpening(0);
-  return {id,root,targets,colliders,reflectors,lights,setView,setOpening,update(_time:number){},getReading,dispose};
+  return {id,root,targets,colliders,reflectors,lights,setView,setOpening,setWeather,setQuality:(q:WeatherQuality)=>kit.setQuality(q),update,getReading,dispose};
 }

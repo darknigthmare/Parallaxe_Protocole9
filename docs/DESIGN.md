@@ -112,7 +112,11 @@ Le chalet accueille les anomalies communes compatibles de lumière, sortie, RELA
 
 ### Ce qui reste à produire
 
-L’observatoire côtier, le dépôt d’archives et la salle finale restent des extensions conçues. Chacune devra posséder architecture, référence, parcours et preuves propres. Le fait de figurer dans le classeur ne rend pas ces cartes accessibles dans la version livrée.
+L’observatoire côtier et le dépôt d’archives sont maintenant jouables en **Lieu au choix**, sans entrer dans la campagne. La salle finale existe comme cinématique (Dossier 09) ; elle n’est pas encore une carte parcourable.
+
+### Météo commune
+
+La météo change selon le salon, le lieu et le passage. Toute l’équipe voit la même ; elle n’est jamais une anomalie et ne dépend jamais du cas caché. À l’observatoire : ciel dégagé, nuages épars, brume ou averse au-dessus d’une mer animée. À Saint-Clair et au dépôt : bruine, pluie ou orage. Les éclairs restent lents et lointains, et disparaissent en mode confort. Limites et mesures : [QA météo](QA_METEO_20261222.md).
 
 ## 4. Talkies : vraie voix et anomalies vérifiables
 
@@ -237,7 +241,7 @@ Les contrôles HTTP à quatre clients, tests de règles, tests radio et contrôl
 
 Le protocole considère les témoignages comme des fragments à rapprocher. Il demande des diagnostics de conformité, puis révèle progressivement que la séparation des perceptions est son véritable objet d’étude. Les inspecteurs restent ordinaires et désarmés ; leur compétence est de vérifier ensemble.
 
-La victoire actuelle produit un bilan. Trois dénouements étendus sont conçus : une salle de concordance au matin, un dossier d’équipe précédente et une cabine réunissant les objets décrits par chacun. Ils demandent scènes, assets, mise en scène et recette distinctes. Ils ne sont pas présentés comme cinématiques déjà livrées.
+La victoire produit un bilan. Trois dénouements s’ouvrent depuis celui de la campagne : **Concordance** (aucune erreur), **Dossier 09** (les consignes SC-01, T9-01 et AB-01 conservées) et **Dernier témoin** (au moins deux inspecteurs, tous connectés à la fin). Ils se cumulent. Leur réception par des joueurs reste à faire.
 
 Après les quinze ajouts de la version 0.4.0, les **24 concepts restants** se répartissent en sept ensembles de production. Le filtre de statut dans le classeur reste la référence pour savoir lesquels sont effectivement jouables.
 

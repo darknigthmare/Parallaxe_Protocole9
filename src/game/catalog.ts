@@ -191,3 +191,6 @@ export const REFERENCE_POINTS = [
   'Aucune silhouette, aucun regard au plafond, aucun objet flottant.',
   'Le code de relais peut changer à chaque passage. Dans un même passage, il doit être identique pour tous.',
 ];
+// The depot has its own dated microfilm and stamped file; other clues reuse supports common to every location.
+const ARCHIVES_SHARED = new Set([...CABIN_SHARED_EFFECTS, "paired_stamp", "paired_newspaper"]);
+ANOMALIES.forEach(entry => { if ((entry.id.startsWith("radio_") && entry.id !== "radio_future" || ARCHIVES_SHARED.has(entry.id)) && !entry.levels?.includes("archives")) entry.levels?.push("archives"); });

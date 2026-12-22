@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';import {tmpdir} f
 import ts from 'typescript';import * as THREE from 'three';
 const require=createRequire(import.meta.url),dir=await mkdtemp(join(tmpdir(),'p9-observatory-')),oldDocument=globalThis.document;
 globalThis.document={createElement(){const c={width:0,height:0};c.getContext=()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)});return c;}};
-for(const name of ['levels','catalog','rules','session','temporal-state','observatory']){
+for(const name of ['levels','catalog','rules','session','temporal-state','weather','weather-world','observatory']){
  let code=ts.transpileModule(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
  code=code.replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'").replace("from 'three'",`from '${pathToFileURL(join(dirname(require.resolve('three')),'three.module.js'))}'`);
  await writeFile(join(dir,name+'.mjs'),code);

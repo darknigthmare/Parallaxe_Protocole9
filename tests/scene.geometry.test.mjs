@@ -96,11 +96,11 @@ try {
     };
   `);
   source = source.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-  for (const name of ['levels', 'mission-records', 'avatar', 'observatory', 'cabin', 'location-clues', 'locations', 'inspection-data', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
+  for (const name of ['levels', 'mission-records', 'avatar', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
     let module = ts.transpileModule(fs.readFileSync(path.join(project, `src/game/${name}.ts`), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
     module = module.replace("from 'three'", `from ${JSON.stringify(threeModule)}`);
     module = module.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
+    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
     const compiledModule = path.join(directory, `${name}.mjs`); fs.writeFileSync(compiledModule, module);
     source = source.replace(`from './${name}'`, `from ${JSON.stringify(pathToFileURL(compiledModule).href)}`);
   }
@@ -119,12 +119,12 @@ try {
     const stats=game.getStats();entryStats=stats;
     assert.deepEqual(stats.loadedLevels,['hotel']);
     assert.equal(stats.reflectiveSurfaces,2);
-    for(const id of ['metro','clinic','cabin','observatory'])assert.equal(stats.levelTriangles[id],null);
+    for(const id of ['metro','clinic','cabin','observatory','archives'])assert.equal(stats.levelTriangles[id],null);
   });
   check('first visit builds only that location, retains quality and reuses its resources on return', () => {
     const expected=['hotel'];
     game.setQuality('low');
-    for(const id of ['metro','clinic','cabin','observatory']){
+    for(const id of ['metro','clinic','cabin','observatory','archives']){
       const before=game.getStats();
       game.setView({phase:'reference',levelId:id,effects:[],contextKey:'lazy-'+id});game.update(0);
       expected.push(id);
@@ -161,6 +161,7 @@ try {
     ['clinic','Aile blanche — clinique de nuit','clinic_bed'],
     ['cabin','Chalet de service — module témoin','cabine_table_size'],
     ['observatory','Observatoire 09 — galerie terrestre','observatory_earth'],
+    ['archives','Dépôt d’archives — puits de pluie','paired_stamp'],
   ])check('cached '+id+' restores its original reference after an affected visit and another location',()=>{
     game.setView({phase:'reference',levelId:id,effects:[],relayCode:'0909',contextKey:'base-'+id});game.update(0);
     const root=scene.getObjectByName(name);assert.ok(root);
@@ -1034,7 +1035,7 @@ try {
     assert.ok(game.getPose().z< -10,'Entry-to-diagnostic route must remain walkable');
     game.setInput({forward:0,strafe:0});
     const root=scene.getObjectByName('Observatoire 09 — galerie terrestre');assert.equal(root.visible,true);
-    for(const levelId of ['hotel','metro','clinic','cabin']) {game.setView({levelId,phase:'reference',effects:[]});assert.equal(root.visible,false);}
+    for(const levelId of ['hotel','metro','clinic','cabin','archives']) {game.setView({levelId,phase:'reference',effects:[]});assert.equal(root.visible,false);}
     game.setView({levelId:'hotel',phase:'reference',effects:[]});game.setActive(false);
   });
 
@@ -1194,7 +1195,7 @@ try {
     game.setPose({x:0,y:1.67,z:9,yaw:Math.atan2(1.8,-dz),pitch:Math.atan2(-.05,Math.hypot(1.8,dz))});
     for(let i=0;i<8;i++)game.update(0);
   }
-  for(const [id,noteId]of [['hotel','SC-01'],['metro','T9-01'],['clinic','AB-01'],['cabin','CH-01'],['observatory','O9-01']])check('physical field document is reachable by the actual scene Raycaster in '+id,()=>{
+  for(const [id,noteId]of [['hotel','SC-01'],['metro','T9-01'],['clinic','AB-01'],['cabin','CH-01'],['observatory','O9-01'],['archives','AR-01']])check('physical field document is reachable by the actual scene Raycaster in '+id,()=>{
     aimFieldDocument(id);
     assert.equal(game.getTarget()?.id,'mission-note');assert.deepEqual(game.getMissionDocument(),{id:noteId,levelId:id});
     const board=scene.getObjectByName('Consigne de relève — support physique');
@@ -1248,7 +1249,7 @@ try {
     game.dispose(); game.dispose(); assert.ok(renderer.disposed);
     for (const resource of resources) assert.equal(disposals.get(resource), 1, `Resource ${resource.type} was leaked or disposed twice`);
   });
-  for(const visit of [null,'observatory'])check('partial scene teardown releases each constructed resource once ('+(visit??'hotel only')+')',()=>{
+  for(const visit of [null,'observatory','archives'])check('partial scene teardown releases each constructed resource once ('+(visit??'hotel only')+')',()=>{
     const partial=createScene({clientWidth:1440,clientHeight:900});
     try{
       if(visit)partial.setView({phase:'reference',levelId:visit,effects:[]});

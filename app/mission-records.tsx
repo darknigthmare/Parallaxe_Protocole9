@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from 'react';
-import {FIELD_NOTES_KEY,keepMissionNote,missionNote,readFieldNotes,storedMissionNotes,type MissionDebrief} from '@/src/game/mission-records';
+import {EPILOGUES,FIELD_NOTES_KEY,keepMissionNote,missionNote,MISSION_NOTES,readFieldNotes,storedMissionNotes,type MissionDebrief} from '@/src/game/mission-records';
 import type {LevelId} from '@/src/game/levels';
 
 export function useMissionRecords(){
@@ -32,9 +32,12 @@ export function MissionRecord({levelId,phase,ids,message,onKeep}:{levelId:LevelI
 export function MissionRecordArchive({ids}:{ids:string[]}){
   const notes=storedMissionNotes(ids);
   return <section className="mission-record-archive" aria-labelledby="field-notes-title">
-    <h3 id="field-notes-title">Consignes conservées · {notes.length}/5</h3>
+    <h3 id="field-notes-title">Consignes conservées · {notes.length}/{MISSION_NOTES.length}</h3>
     <p className="fine-print">Copies du carnet, distinctes des anomalies découvertes. Conservez une consigne pendant un passage pour la relire ici. Elles restent locales à cet appareil et sont incluses dans les nouveaux exports de sauvegarde solo. Les anciens fichiers restent compatibles.</p>
     {notes.map(note=><article className="mission-record" data-note-id={note.id} key={note.id}><span className="eyebrow">{note.id} · {note.source}</span><h3>{note.title}</h3>{note.paragraphs.map((line,i)=><p className="mission-record-text" key={i}>{line}</p>)}</article>)}
+    <h3 id="epilogues-title">Trois fins de traversée</h3>
+    <ul className="epilogue-list" aria-labelledby="epilogues-title">{EPILOGUES.map(e=><li key={e.id}><strong>{e.title}</strong> · {e.condition}</li>)}</ul>
+    <p className="fine-print">Ces conditions sont complètes et peuvent être réunies ensemble. Les fins obtenues s’ouvrent depuis le bilan de victoire.</p>
   </section>;
 }
 export function MissionDebriefPanel({value}:{value:MissionDebrief|null}){

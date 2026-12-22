@@ -87,6 +87,8 @@ jobs:
         run: npm run test:shadow
       - name: Vérifier le cinquième lieu, les volets partagés et le ciel privé
         run: npm run test:observatory
+      - name: Vérifier la météo commune, la mer, le dépôt d’archives et ses preuves
+        run: npm run test:weather
       - name: Vérifier le suivi courant et les sources A/B
         run: |
           python3 scripts/validate-open-workbook.py
@@ -116,7 +118,7 @@ jobs:
         run: npm run test:browser-menus
       - name: Éprouver le jeu compilé dans Chromium et WebGL logiciel
         run: npm run test:browser-runtime
-      - name: Parcourir les cinq lieux, conserver les consignes et lire les débriefs
+      - name: Parcourir les six lieux, conserver les consignes et lire les débriefs
         run: npm run test:browser-records
       - name: Construire les ZIP PC et sources de cette révision
         run: npm run package:release

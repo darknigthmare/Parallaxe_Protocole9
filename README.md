@@ -1,3 +1,9 @@
+## Météo, mer, dépôt d’archives et trois fins — 22 décembre 2026
+
+L’observatoire donne désormais sur une mer animée, sous de vrais nuages, avec brume ou averses. Il pleut dans la cour de Saint-Clair. Un sixième lieu, le **dépôt d’archives**, s’ouvre en **Lieu au choix**. La météo est la même pour toute l’équipe et n’est jamais une anomalie. Le bilan de campagne ouvre jusqu’à trois fins : **Concordance**, **Dossier 09** et **Dernier témoin** ; leurs conditions sont affichées dans les Archives.
+
+Catalogue : 119/120. Aucune mesure sur carte graphique réelle. Détails et limites : [QA météo](docs/QA_METEO_20261222.md).
+
 ## Concordance · épilogue de campagne du 18 novembre 2026
 
 Après une traversée des trois secteurs sans erreur, le bilan propose **Voir l’épilogue · Concordance**. Dans la salle de relève au petit matin, les trois dossiers montrent chacun un morceau du trajet. Regardez la séquence ou parcourez les plans avec **Plan précédent** et **Plan suivant**. Le mode confort ouvre le premier plan à l’arrêt. **Retour au bilan** permet de relire le rapport ou de revenir à l’accueil. Chaque membre d’une équipe peut regarder à son rythme.

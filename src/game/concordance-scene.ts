@@ -6,6 +6,13 @@ export interface ConcordanceScene {
   dispose(): void;
 }
 
+/** A closing room only knows a 0..1 position in its film and the shape of the picture. */
+export type FilmRoom = {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera;
+  pose(progress: number, aspect: number): void; dispose(): void;
+  pages?: THREE.Mesh[]; witnesses?: THREE.MeshStandardMaterial[]; labels?: THREE.Mesh[]; objects?: THREE.Group[];
+};
+
 const sheetWidth = .48;
 const sheetDepth = .68;
 const deskHeight = .92;
@@ -291,9 +298,9 @@ export function buildConcordanceRoom() {
   }
 }
 
-export function createConcordanceScene(canvas: HTMLCanvasElement): ConcordanceScene {
+export function createConcordanceScene(canvas: HTMLCanvasElement, build: () => FilmRoom = buildConcordanceRoom): ConcordanceScene {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: false});
-  let room: ReturnType<typeof buildConcordanceRoom> | undefined;
+  let room: FilmRoom | undefined;
   let progress = 0;
   let aspect = 1;
   let disposed = false;
@@ -324,7 +331,7 @@ export function createConcordanceScene(canvas: HTMLCanvasElement): ConcordanceSc
     // The daylight, mullions and furniture are fixed. A paper is only 5 mm tall.
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    room = buildConcordanceRoom();
+    room = build();
     resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
     return {render, resize, dispose};
   } catch (error) {

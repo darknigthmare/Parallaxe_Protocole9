@@ -1,0 +1,59 @@
+{
+  "schema": "parallaxe-reprise-meteo-v1",
+  "date": "2026-12-22",
+  "base_commit": "e5d09006fbb74d83b8e3604ec11237c4bcc451b0",
+  "workstream_csv": "docs/CHANTIERS_METEO_20261222.csv",
+  "qa": "docs/QA_METEO_20261222.md",
+  "workbook_regenerated": false,
+  "runtime": 119,
+  "remaining": 1,
+  "items": 600,
+  "updates": {
+    "W12": {
+      "etat": "Mer, nuages volumiques et pluie ajoutés ; trois paliers de calcul. Coût GPU réel inconnu.",
+      "prochaine_recette": "Mesurer l’observatoire volets ouverts, la cour de Saint-Clair et le puits du dépôt sur GPU réels aux trois qualités. En rendu logiciel, la baie ouverte coûte nettement plus que l’ancien fond plat.",
+      "preuves_disponibles": "npm run test:weather ; npm run test:records ; npm run test:browser-records ; docs/QA_METEO_20261222.md"
+    },
+    "W15": {
+      "etat": "Météo commune, mer animée, relief côtier, planète et pluie sur vitre intégrés. Post-traitement (A22) non réalisé.",
+      "prochaine_recette": "Comparer les images sur écrans et GPU réels ; vérifier que chaque indice reste lisible sous averse et brume.",
+      "preuves_disponibles": "npm run test:weather ; npm run test:records ; npm run test:browser-records ; docs/QA_METEO_20261222.md"
+    },
+    "W20": {
+      "etat": "Sixième lieu jouable : dépôt d’archives (lieu au choix). Trois dénouements présents ; la table ronde est une cinématique, pas une carte parcourable.",
+      "prochaine_recette": "Jouer le dépôt à 2–4 personnes ; décider si la salle finale doit devenir un secteur parcourable.",
+      "preuves_disponibles": "npm run test:weather ; npm run test:records ; npm run test:browser-records ; docs/QA_METEO_20261222.md"
+    },
+    "W26": {
+      "etat": "N07, N08 et N09 ouverts depuis le bilan par trois conditions publiques. Sixième consigne AR-01.",
+      "prochaine_recette": "Vérifier avec des joueurs que les trois conditions et les trois fins sont comprises.",
+      "preuves_disponibles": "npm run test:weather ; npm run test:records ; npm run test:browser-records ; docs/QA_METEO_20261222.md"
+    },
+    "W28": {
+      "etat": "Registre JSON et CSV à jour. Classeur Excel NON régénéré : l’outil d’édition est absent de cet environnement.",
+      "prochaine_recette": "Régénérer le classeur depuis ce registre dans un environnement équipé, puis le valider.",
+      "preuves_disponibles": "npm run test:weather ; npm run test:records ; npm run test:browser-records ; docs/QA_METEO_20261222.md"
+    }
+  },
+  "narration": [
+    [
+      "N07",
+      "Concordance",
+      "Partiel",
+      "Campagne gagnée sans erreur."
+    ],
+    [
+      "N08",
+      "Dossier 09",
+      "Partiel",
+      "Campagne gagnée avec les consignes SC-01, T9-01 et AB-01 conservées."
+    ],
+    [
+      "N09",
+      "Dernier témoin",
+      "Partiel",
+      "Campagne coopérative gagnée avec au moins deux inspecteurs, tous connectés."
+    ]
+  ],
+  "closed_by_this_delivery": 0
+}

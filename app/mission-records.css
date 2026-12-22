@@ -18,3 +18,5 @@
 .concordance-film figcaption p{font-size:calc(14px * var(--caption-scale,1));line-height:1.65;color:#bdccb0}
 .concordance-controls{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
 .concordance-controls button{flex:1 0 auto}
+.epilogue-list{margin:8px 0 12px;padding-left:18px;font-size:13px;line-height:1.7;color:#bdccb0}
+.epilogue-list strong{color:#dbe4cf;font-weight:500}

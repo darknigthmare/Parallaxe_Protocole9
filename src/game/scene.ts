@@ -11,6 +11,8 @@ import { createObservationWorld } from './observation-world';
 import { OBSERVATION_EFFECTS, type StarMask } from './observation-state';
 import { isLevelId, type LevelId } from './levels';
 import { missionNote } from './mission-records';
+import { weatherFor, type Weather } from './weather';
+import { createWeatherKit } from './weather-world';
 import { createAcousticState, ACOUSTIC_EFFECTS } from './acoustic-state';
 import { createSpokenWorld } from './spoken-world';
 import { SPOKEN_EFFECTS } from './spoken-state';
@@ -83,6 +85,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   let active = false;
   let cameraInvertY = false;
   let cameraReduceMotion = false;
+  let weather: Weather | null = null;
   let observationActive = true;
   const acoustics = createAcousticState();
   const footsteps = createFootstepState();
@@ -691,13 +694,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   // Rain on the window. The outside is intentionally unreadable beyond a cold courtyard.
   const windowGroup = wallGroup(-1, -12.25);
   box(1.58, 2.05, .13, 0, 1.99, .04, mats.darkMetal, windowGroup, .02);
-  const rainMap = texture((ctx, s) => {
-    const grad = ctx.createLinearGradient(0, 0, 0, s); grad.addColorStop(0, '#122b38'); grad.addColorStop(.65, '#466466'); grad.addColorStop(1, '#182f32'); ctx.fillStyle = grad; ctx.fillRect(0, 0, s, s);
-    const rand = seeded(16);
-    for (let i = 0; i < 400; i++) { ctx.strokeStyle = `rgba(145,197,211,${.05 + rand() * .18})`; ctx.lineWidth = .4 + rand() * 1.4; const x = rand() * s, y = rand() * s; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 1, y + 8 + rand() * 50); ctx.stroke(); }
-    ctx.fillStyle = 'rgba(8,25,28,.6)'; ctx.fillRect(s * .72, s * .27, s * .10, s * .75); ctx.fillRect(s * .17, s * .38, s * .11, s * .75);
-  });
-  panel(1.43, 1.90, 0, 1.99, .12, rainMap, windowGroup, .45);
+  const hotelWeather = createWeatherKit();
+  const courtyard = hotelWeather.courtyard(1.43, 1.90); courtyard.position.set(0, 1.99, .12); windowGroup.add(courtyard);
   const hotelWindowGlass = reflectiveGlass(1.43, 1.90, 0x879fa3, .32);
   hotelWindowGlass.position.set(0, 1.99, .17); windowGroup.add(hotelWindowGlass);
   const windowWatcher = makeStranger(windowGroup, .79); windowWatcher.position.set(-.10, 1.10, .13); windowWatcher.scale.z = .08; anomaly('window_watcher', windowWatcher);
@@ -1011,6 +1009,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     location.root.visible = false;
     scene.add(location.root); targets.push(...location.targets);
     for (const reflector of location.reflectors) configureReflector(reflector);
+    if ('setQuality' in location) location.setQuality(quality);
     return location;
   }
   function resizeReflector(surface: Reflector) {
@@ -1040,6 +1039,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     }
     return true;
   }
+  /** Public state: identical for every inspector of the passage and independent of `effects`. */
+  function applyWeather() {
+    if (levelId === 'hotel') { hotelWeather.setWeather(weather, cameraReduceMotion); return; }
+    const location = ensureLocation(levelId);
+    if ('setWeather' in location) location.setWeather(weather, cameraReduceMotion);
+  }
   function applyView(view: PersonalView) {
     if (disposed) return;
     const contextChanged = (view.contextKey??'') !== motionContextKey;
@@ -1061,6 +1066,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       clockGazeSeconds = 0;
     }
     updateMissionDocument();
+    weather = weatherFor(levelId, view.contextKey, loop); applyWeather();
     world.visible = levelId === 'hotel'; hotelLights.visible = levelId === 'hotel';
     inspectionProps.setView({ ...view, effects: [...effects], levelId });
     observationWorld.setView({ ...view, phase, loop, effects: [...effects], levelId });
@@ -1074,7 +1080,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     // Do not regenerate hidden worlds' relay textures or touch their clues.
     // Every visit reapplies the complete current view before the first render.
     if (currentLocation) {
-      currentLocation.setView(effects, view.relayCode || '0909');
+      currentLocation.setView(effects, view.relayCode || '0909', { phase, variant: view.variant });
       if ('setOpening' in currentLocation) currentLocation.setOpening(temporalWorld.snapshot().shutterOpening);
     }
     for (const [key, object] of anomalyRoots) object.visible = effects.has(key);
@@ -1134,7 +1140,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       mat.map = convergenceTexture(arrowDirection, syncTime); mat.emissiveMap = mat.map;
       if (old) { const index = textures.indexOf(old); if (index >= 0) textures.splice(index, 1); old.dispose(); }
     }
-    pulseWallMaterial.color.set(levelId === 'hotel' ? 0xc9be9e : levelId === 'metro' ? 0x9ca9a1 : levelId === 'cabin' ? 0x846348 : 0xd1d9d2);
+    pulseWallMaterial.color.set(levelId === 'hotel' ? 0xc9be9e : levelId === 'metro' ? 0x9ca9a1 : levelId === 'cabin' ? 0x846348 : levelId === 'archives' ? 0x7c8079 : 0xd1d9d2);
     selfAvatar.root.visible = active; reflectionAvatar.root.visible = false;
     doubleAvatar.root.visible = active && effects.has('avatar_double');
     reflectionAvatar.animate({ time: elapsed, speed: 0, independent: effects.has('reflection_independent'), seated: effects.has('reflection_seated'), badgeCode: effects.has('reflection_badge_code') ? String((Math.abs(selfIdentity.slot) + 1) % 4 + 1).padStart(2, '0') : undefined });
@@ -1146,6 +1152,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     moon.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
     if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
     for (const surface of reflectors) resizeReflector(surface);
+    hotelWeather.setQuality(q);
+    for (const location of Object.values(extraWorlds)) if ('setQuality' in location) location.setQuality(q);
     particles.visible = q !== 'low'; currentWidth = 0;
   }
   function createPeer(id: string, name: string, slot: number, color?: number) {
@@ -1268,7 +1276,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     camera.getWorldDirection(vector); flashlight.target.position.copy(camera.position).addScaledVector(vector, 8);
     particles.rotation.y = Math.sin(elapsed * .02) * .01;
     if (levelId !== 'hotel') ensureLocation(levelId).update(elapsed);
-    if (levelId === 'hotel') inspectionProps.update(elapsed);
+    if (levelId === 'hotel') { inspectionProps.update(elapsed); hotelWeather.update(elapsed); }
     observationWorld.update(dt, pose, active && observationActive);
     acoustics.update(dt, pose, active && observationActive);
     motionSnapshotAge = Math.max(motionSnapshotAge+(Number.isFinite(dt)?Math.max(0,dt):0),(performance.now()-lastMotionReceipt)/1000);
@@ -1342,7 +1350,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     function count(group: THREE.Object3D) { let total = 0; group.traverse(object => { const m = object as THREE.Mesh; if (m.isMesh) total += (m.geometry.index?.count || m.geometry.attributes.position?.count || 0) / 3; }); return Math.round(total); }
     const common = count(commonWorld);
     // null means not constructed, never a claimed zero-cost world.
-    const levelTriangles: Record<LevelId, number | null> = { hotel: count(world) + common, metro: null, clinic: null, cabin: null, observatory: null };
+    const levelTriangles: Record<LevelId, number | null> = { hotel: count(world) + common, metro: null, clinic: null, cabin: null, observatory: null, archives: null };
     for (const location of Object.values(extraWorlds)) levelTriangles[location.id] = count(location.root) + common;
     const loadedLevels: LevelId[] = ['hotel', ...Object.keys(extraWorlds) as Exclude<LevelId, 'hotel'>[]];
     return { sceneTriangles: Math.round(triangles), meshes, levelId, loadedLevels, levelTriangles, activeLevelTriangles: levelTriangles[levelId], inspectorTriangles: count(selfAvatar.root), reflectiveSurfaces: reflectors.length, activeReflectiveSurfaces: 2, drawCalls: renderer.info.render.calls, renderedTriangles: renderer.info.render.triangles, quality, supportedEffects: [...SCENE_EFFECTS] };
@@ -1379,7 +1387,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     // including the one not currently attached to the cylinder.
     materials.add(fireRed); materials.add(fireClear);
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
-    mirror.getRenderTarget().dispose(); hotelWindowGlass.getRenderTarget().dispose(); environmentTarget.dispose(); renderer.dispose();
+    hotelWeather.dispose(); mirror.getRenderTarget().dispose(); hotelWindowGlass.getRenderTarget().dispose(); environmentTarget.dispose(); renderer.dispose();
   }
   function onContextLost(event: Event) {
     event.preventDefault(); // Opt in to the browser's restoration protocol.
@@ -1437,13 +1445,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
         if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       }
       if(typeof next.invertY==='boolean')cameraInvertY=next.invertY;
-      if(typeof next.reduceMotion==='boolean')cameraReduceMotion=next.reduceMotion;
+      if(typeof next.reduceMotion==='boolean'){cameraReduceMotion=next.reduceMotion;applyWeather();}
     },
     setFlashlight(on: boolean) { flashlightOn = on; },
     setActive(next: boolean) { if(!next)shadowWorld.interrupt();active = next; input = { forward: 0, strafe: 0 }; selfAvatar.root.visible = active; reflectionAvatar.root.visible = false; doubleAvatar.root.visible = active && effects.has('avatar_double'); updateWitnessVisibility(); },
     setObservationActive(next: boolean) { observationActive = next === true;if(!observationActive)shadowWorld.interrupt(); },
     getShadowFrame: shadowWorld.snapshot,
     getTarget: () => target,
+    getWeather: () => weather,
     getMissionDocument: () => !disposed && graphicsAvailable && active && observationActive
       && (phase==='reference'||phase==='inspect') && target?.id==='mission-note'
       ? {id:documentId,levelId} : null,
