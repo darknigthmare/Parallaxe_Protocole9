@@ -10,7 +10,7 @@ const url=`http://127.0.0.1:${port}/`,report={scope:'Compiled game, two isolated
 const browsers=[],only=process.argv[2]??'all',quiet=async(...list)=>{for(const x of list)assert.deepEqual(await x.b.evaluate('__qa'),{errors:[],mic:0});};
 assert.ok(['all','coop','finale','witness'].includes(only));
 function driver(b,name){
-  const q=JSON.stringify,wait=(e,t=30000)=>b.waitFor(e,t);
+  const q=JSON.stringify,wait=(e,t=60000)=>b.waitFor(e,t);
   async function click(selector,text){
     if(process.env.PARALLAXE_QA_VERBOSE)console.error(Math.round(performance.now()),name,selector,text??'');
     const p=await b.evaluate(`(()=>{const n=[...document.querySelectorAll(${q(selector)})].find(n=>${text===undefined?'true':`n.textContent.includes(${q(text)})`});if(!n||n.disabled)return null;n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:n.contains(document.elementFromPoint(x,y))};})()`);

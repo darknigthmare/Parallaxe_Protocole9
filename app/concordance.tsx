@@ -69,10 +69,11 @@ function HallWalk({renderer, onLeave}: {renderer: React.RefObject<ConcordanceSce
     const stop = () => { held.current.clear(); drag.current = null; };
     const tick = (now: number) => {
       if (!alive) return;
-      const dt = Math.min(.05, Math.max(0, (now - last) / 1000)), e = eye.current, m = tools.current; last = now;
+      const passed = Math.max(0, (now - last) / 1000), dt = Math.min(.05, passed), e = eye.current, m = tools.current; last = now;
       if (m && !document.hidden) {
         if (goal.current) {
-          const g = goal.current, k = 1 - Math.exp(-dt * 4), turn = Math.atan2(Math.sin(g.yaw - e.yaw), Math.cos(g.yaw - e.yaw));
+          // Guided by elapsed time, so a slow machine arrives as soon as a fast one.
+          const g = goal.current, k = 1 - Math.exp(-Math.min(1, passed) * 4), turn = Math.atan2(Math.sin(g.yaw - e.yaw), Math.cos(g.yaw - e.yaw));
           // Turning around the table, never through it.
           const from = Math.atan2(e.z, e.x), arc = Math.atan2(Math.sin(Math.atan2(g.z, g.x) - from), Math.cos(Math.atan2(g.z, g.x) - from)), angle = from + arc * k, radius = Math.hypot(e.x, e.z) + (Math.hypot(g.x, g.z) - Math.hypot(e.x, e.z)) * k;
           e.x = Math.cos(angle) * radius; e.z = Math.sin(angle) * radius; e.yaw += turn * k; e.pitch += (g.pitch - e.pitch) * k;
