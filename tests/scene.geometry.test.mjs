@@ -96,11 +96,11 @@ try {
     };
   `);
   source = source.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-  for (const name of ['levels', 'mission-records', 'avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
+  for (const name of ['levels', 'mission-records', 'inspector-anatomy','avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
     let module = ts.transpileModule(fs.readFileSync(path.join(project, `src/game/${name}.ts`), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
     module = module.replace("from 'three'", `from ${JSON.stringify(threeModule)}`);
     module = module.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
+    module = module.replace(/from '(\.\/(?:levels|mission-records|inspector-anatomy|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
     const compiledModule = path.join(directory, `${name}.mjs`); fs.writeFileSync(compiledModule, module);
     source = source.replace(`from './${name}'`, `from ${JSON.stringify(pathToFileURL(compiledModule).href)}`);
   }
@@ -211,7 +211,9 @@ try {
         actual.animate(previous);
         if (previous.talking || previous.radioSignal) {
           assert.equal(actual.radio.visible, true, 'The talkie pose must remain functional');
-          assert.equal(actual.shoulders[1].rotation.y, .90);
+          const mouth = actual.head.localToWorld(new THREE.Vector3(0, .03, -.11)), talkie = actual.radio.getWorldPosition(new THREE.Vector3());
+          assert.ok(talkie.distanceTo(mouth) < .13, 'The talkie is held in front of the mouth');
+          assert.ok(new THREE.Vector3(0, 1, 0).transformDirection(actual.radio.matrixWorld).y > .8, 'Its antenna points up');
         } else {
           assert.equal(actual.shoulders[1].rotation.x, 2.25, 'The independent gesture must remain functional');
         }
@@ -727,7 +729,10 @@ try {
     assert.equal(badge.userData.code, '01'); assert.equal(radio.parent.name, 'Right hand'); assert.ok(radio.visible);
     game.setView({ effects: ['avatar_badge_missing'] }); game.update(0); assert.equal(badge.userData.code, '');
     game.setView({ effects: ['avatar_hands_swap'] }); game.update(0); assert.equal(radio.parent.name, 'Left hand');
-    game.setTalking(true); game.update(0); assert.ok(local.getObjectByName('Left shoulder').rotation.x > 1.5);
+    game.setTalking(true); game.update(0); {
+      const at=name=>local.worldToLocal(local.getObjectByName(name).getWorldPosition(new THREE.Vector3())),mouth=local.worldToLocal(local.getObjectByName('Head and helmet').localToWorld(new THREE.Vector3(0,.03,-.11)));
+      assert.ok(at('Handheld radio').distanceTo(mouth) < .13,'The talkie is really raised to the mouth');
+    }
     game.setTalking(false); game.setView({ effects: ['avatar_height_offset'] }); game.update(0);
     assert.equal(local.scale.y, 1.48); assert.equal(game.getPose().y, 1.67, 'Visual growth must not change camera/collision height');
     game.setView({ effects: ['avatar_no_contact'] }); game.update(0); assert.equal(local.position.y, .20);
@@ -1093,9 +1098,10 @@ try {
     const shadow=scene.getObjectByName('C9 — projection du corps shadow-self');assert.ok(shadow.visible);
     assert.notDeepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),q);
     for(const quality of ['low','medium','high']){game.setQuality(quality);game.update(.02);assert.equal(shadow.visible,true);}
-    assert.deepEqual(body.getObjectByName('Right shoulder').quaternion.toArray(),q);
+    // The living body only breathes (under a third of a degree); the projection itself never bends it.
+    const still=()=>assert.ok(body.getObjectByName('Right shoulder').quaternion.angleTo(new THREE.Quaternion().fromArray(q))<.005);still();
     const before=game.getPose();game.setView({phase:'inspect',levelId:'hotel',loop:941,effects:[]});game.update(.02);
-    assert.deepEqual(game.getPose(),before);assert.deepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),q);
+    assert.deepEqual(game.getPose(),before);assert.deepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),body.getObjectByName('Right shoulder').quaternion.toArray());still();
     game.setView({phase:'reference',levelId:'hotel',loop:942,effects:['shadow_points']});game.update(.02);assert.equal(game.getShadowFrame().pointing,false);
     game.setObservationActive(false);assert.equal(shadow.visible,false);assert.equal(body.getObjectByName('Foot contact shadow').visible,true);game.setObservationActive(true);
   });

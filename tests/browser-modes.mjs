@@ -1,6 +1,6 @@
 /** Two real browser sessions on the portable server: optional rules, proof photo, record, remap, walkable finale. Software WebGL. */
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {cp,mkdir,writeFile,mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {setTimeout as sleep} from 'node:timers/promises';import {openQABrowser} from '../scripts/qa-native-browser.mjs';
+import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {isDeepStrictEqual} from 'node:util';import {setTimeout as sleep} from 'node:timers/promises';import {openQABrowser} from '../scripts/qa-native-browser.mjs';
 const out=resolve('outputs/browser-modes');await mkdir(out,{recursive:true});
 const port=await new Promise(done=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const {port}=s.address();s.close(()=>done(port));});});
 // An isolated copy keeps the test rooms out of the developer's own .parallaxe-data.
@@ -8,7 +8,7 @@ const data=await mkdtemp(join(tmpdir(),'p9-modes-server-'));for(const path of ['
 const server=spawn(process.execPath,[join(data,'scripts/start-local.mjs'),'--port='+port],{stdio:['ignore','ignore','inherit']});
 const url=`http://127.0.0.1:${port}/`,report={scope:'Compiled game, two isolated Chromium profiles in low quality, portable server, SwiftShader. No physical GPU, controller, microphone or human session.',checks:[],captures:[]};
 const browsers=[],only=process.argv[2]??'all',quiet=async(...list)=>{for(const x of list)assert.deepEqual(await x.b.evaluate('__qa'),{errors:[],mic:0});};
-assert.ok(['all','coop','finale'].includes(only));
+assert.ok(['all','coop','finale','witness'].includes(only));
 function driver(b,name){
   const q=JSON.stringify,wait=(e,t=30000)=>b.waitFor(e,t);
   async function click(selector,text){
@@ -29,7 +29,7 @@ async function open(name){
 }
 try{
   let up=false;for(let i=0;i<100&&!up;i++){up=await fetch(url).then(r=>r.ok,()=>false);if(!up)await sleep(100);}assert.ok(up,'Portable server answers');
-  if(only!=='finale'){
+  if(only==='all'||only==='coop'){
   const [a,c]=await Promise.all([open('Alpha'),open('Beta')]);
   // K23/K24 and sound settings on the actual panel.
   await a.click('.menu-secondary button','Paramètres');await a.wait("document.querySelector('.modal-settings')");
@@ -58,7 +58,7 @@ try{
   const record=await c.b.evaluate("JSON.parse(localStorage.getItem('parallaxe-profile'))");assert.ok(record.last.startsWith(code));assert.doesNotMatch(JSON.stringify(record),/token|seed|Alpha/);report.checks.push('one verdict updates a local record without partner name or credential');
   await quiet(a,c);await Promise.all([a.b.close(),c.b.close()]);browsers.length=0;
   }
-  if(only!=='coop'){
+  if(only==='all'||only==='finale'){
   const c=await open('Finale');
   // Walkable finale from a disposable terminal save, with the three kept notes.
   await c.b.evaluate(`(()=>{const note={format:'parallaxe-field-notes-v1',ids:['SC-01','T9-01','AB-01']};localStorage.setItem('parallaxe-field-notes',JSON.stringify(note));
@@ -74,6 +74,39 @@ try{
   await c.b.evaluate("document.querySelector('.hall-surface').focus()");await c.b.call('Input.dispatchKeyEvent',{type:'keyDown',key:'d',code:'KeyD',windowsVirtualKeyCode:68});await c.wait("document.querySelector('.hall-walk')?.dataset.seen!=='1'");await c.b.call('Input.dispatchKeyEvent',{type:'keyUp',key:'d',code:'KeyD',windowsVirtualKeyCode:68});
   await c.click('.hall-walk button','Revenir');await c.wait("!document.querySelector('.hall-walk')&&document.querySelector('.concordance-film figcaption')");report.checks.push('final hall is walked with buttons and native keys, then returns to the film');
   await quiet(c);
+  }
+  if(only==='all'||only==='witness'){
+  // A whole three-sector campaign, clicked in both browsers, up to the ending reserved for a complete team.
+  const [a,c]=await Promise.all([open('Alpha'),open('Beta')]),pair=[a,c],both=e=>Promise.all(pair.map(x=>x.wait(e)));
+  await a.click('.primary-action');await a.wait("document.querySelector('.modal-coop')");await a.type('.modal-coop input[maxlength="24"]','Alpha');await a.click('.mission-modes button','La traversée');
+  await a.click('.modal-coop .solid-button','Créer');await a.wait("document.querySelector('.room-code strong')");const code=await a.text('.room-code strong');
+  await c.click('.primary-action');await c.wait("document.querySelector('.modal-coop')");await c.type('.modal-coop input[maxlength="24"]','Beta');await c.type('.code-input',code);await c.click('.modal-coop .outline-button','Rejoindre');
+  await a.wait("document.querySelectorAll('.lobby-roster .filled').length===2&&!document.querySelector('.lobby-content .solid-button').disabled");await a.click('.lobby-content .solid-button');
+  // What each player may already see: their own projection, read with their own session. Never the room or its answer.
+  const own=x=>x.b.evaluate("(()=>{const s=JSON.parse(sessionStorage.getItem('parallaxe-session'));return fetch('/api/session?code='+s.code,{headers:{Authorization:'Bearer '+s.token}}).then(r=>r.json()).then(d=>({phase:d.state.phase,levelId:d.state.levelId,streak:d.state.streak,strikes:d.state.strikes,reveal:d.state.reveal,view:d.state.view}));})()");
+  // Fewer pixels for the software renderer while nine passages are clicked; full size again for the ending.
+  const size=(width,height)=>Promise.all(pair.map(x=>x.b.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})));
+  const sectors=[];await size(900,560);
+  for(let done=0;done<9;){
+    await both("document.querySelector('.reference-banner,.inspection-hint')&&!document.querySelector('.result-panel')");let views=await Promise.all(pair.map(own));
+    if(views[0].phase==='reference'){sectors.push(views[0].levelId);await a.click('.diagnostic-button');await both("document.querySelector('.inspection-hint')&&!document.querySelector('.reference-banner')");views=await Promise.all(pair.map(own));}
+    assert.ok(views.every(v=>v.phase==='inspect'&&v.reveal===null));
+    const anomaly=views.some(v=>v.view.effects.length>0)||!isDeepStrictEqual(views[0].view,views[1].view);
+    await Promise.all(pair.map(async x=>{await x.click('.diagnostic-button');await x.wait("document.querySelector('.modal-vote')");await x.click('.vote-options button',anomaly?'Anomalie présente':'Aucune anomalie');}));
+    await both("document.querySelector('.result-panel')");done++;for(const x of pair)assert.doesNotMatch(await x.text('.toast'),/Attendez/,'No waiting notice over a verdict');const after=await own(a);assert.deepEqual([after.streak,after.strikes],[done,0],'Each shared diagnosis counts once');
+    if(done<9){assert.equal(await a.b.evaluate("document.querySelectorAll('[data-film]').length"),0,'No ending before the last sector');await a.wait("document.querySelector('.result-panel .solid-button')?.disabled===false");await a.click('.result-panel .solid-button');}
+  }
+  assert.deepEqual(sectors,['hotel','metro','clinic']);report.checks.push('nine diagnoses over three sectors are clicked and agreed in both browsers');
+  await size(1280,800);await both("document.querySelector('.result-panel [data-film=witness]')");for(const x of pair)assert.equal(await x.b.evaluate("document.querySelectorAll('.result-panel [data-film=dossier]').length"),0,'Unkept notes do not open Dossier 09');
+  await a.capture('witness-result.png');
+  await Promise.all(pair.map(async x=>{await x.click('.result-panel [data-film=witness]');await x.wait("document.querySelector('.concordance-film[data-film=witness][data-view=scene] figcaption')");}));
+  for(let shot=1;shot<=3;shot++){
+    if(shot>1)await Promise.all(pair.map(x=>x.click('.concordance-controls button','Plan suivant')));else await Promise.all(pair.map(x=>x.click('.concordance-controls button','Pause').catch(()=>{})));
+    await both(`document.querySelector('.concordance-film figcaption .eyebrow')?.textContent.startsWith('PLAN ${shot} ')`);await sleep(300);await a.capture(`witness-shot-${shot}.png`);
+  }
+  await c.capture('witness-partner.png');await c.click('.modal-panel .solid-button','Retour');await c.wait("!document.querySelector('.concordance-film')&&document.querySelector('.result-panel')");
+  report.checks.push('both players open Dernier témoin after a real complete campaign, see its three shots and return to the report');
+  await quiet(a,c);await Promise.all([a.b.close(),c.b.close()]);browsers.length=0;
   }
   report.result='passed';console.log(JSON.stringify(report,null,2));
 }catch(error){report.result='failed';report.error=String(error?.stack??error);console.error(error);for(const [i,b] of browsers.entries())try{await writeFile(resolve(out,`failure-${only}-${i}.png`),await b.screenshot());}catch{}process.exitCode=1;}

@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';import {tmpdir} f
 import ts from 'typescript';import * as THREE from 'three';
 const require=createRequire(import.meta.url),dir=await mkdtemp(join(tmpdir(),'p9-comfort-')),three=pathToFileURL(join(dirname(require.resolve('three')),'three.module.js')).href;
 globalThis.document={createElement(){const c={width:0,height:0};c.getContext=()=>new Proxy({},{get:(o,k)=>o[k]??(()=>({addColorStop(){}})),set:(o,k,v)=>(o[k]=v,true)});return c;}};
-for(const name of ['material-relief','post-fx','presence-model','score','accessibility','radio-evidence','radio','avatar','levels','weather','weather-world','epilogue-scenes']){
+for(const name of ['material-relief','post-fx','presence-model','score','accessibility','radio-evidence','radio','inspector-anatomy','avatar','levels','weather','weather-world','epilogue-scenes']){
   let code=ts.transpileModule(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
   code=code.replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'").replace("from 'three'",`from '${three}'`).replace(/from '(three\/addons\/[^']+)'/g,(_,s)=>`from '${pathToFileURL(require.resolve(s)).href}'`);
   await writeFile(join(dir,name+'.mjs'),code);
@@ -73,4 +73,40 @@ test('team channel is complete at any distance; local channel fades and cannot f
 test('final hall walk stays between table and lamps, and each lamp has a facing place',()=>{
   for(const [x,z] of [[0,0],[9,9],[-1,.2],[NaN,1]]){const p=clampWalk(x,z),r=Math.hypot(p.x,p.z);assert.ok(r>=1.749&&r<=2.851);}
   for(let i=0;i<9;i++){const e=facingWitness(i),c=clampWalk(e.x,e.z);assert.ok(Math.hypot(c.x-e.x,c.z-e.z)<1e-9);assert.equal(witnessInView(e),i);}
+});
+const {LEG,ANKLE,walkPose,strideRate,helmetRim,EYE,handGeometry,HAND_POSES}=await load('inspector-anatomy');
+const world=(o,...p)=>o.localToWorld(new THREE.Vector3(...p));
+test('knees and elbows only bend the human way, at every speed',()=>{
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false});
+  for(const speed of [0,.4,1.2,2.3,3.65])for(let i=0;i<48;i++){m.animate({time:10,speed,phase:i/48*Math.PI*2});for(const k of m.knees)assert.ok(k.rotation.x<=0&&k.rotation.x>-2.1);for(const e of m.elbows)assert.ok(e.rotation.x>=0&&e.rotation.x<2);}
+  m.dispose();
+});
+test('a planted foot stays on the floor and does not skate',()=>{
+  for(const speed of [.8,1.6,2.3,3.65]){
+    const dt=1/240,seen=[];let phase=0,travel=0;
+    for(let i=0;i<600;i++){phase+=strideRate(speed)*dt;travel+=speed*dt;const {drop,legs}=walkPose(speed,phase),l=legs[0],a=l.hip,b=l.hip+l.knee;
+      const f=Math.sin(a)*LEG.thigh+Math.sin(b)*LEG.shin,y=LEG.hip-drop-Math.cos(a)*LEG.thigh-Math.cos(b)*LEG.shin,pitch=l.hip+l.knee+l.ankle;assert.ok(y>ANKLE-.03,`${speed} ${y}`);
+      if(Math.abs(pitch)<.02&&y<ANKLE+.006)seen.push(f+travel);else if(seen.length){assert.ok(Math.max(...seen)-Math.min(...seen)<.012,`${speed}: ${Math.max(...seen)-Math.min(...seen)}`);seen.length=0;}
+    }
+  }
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false});m.animate({time:1,speed:0});m.contactShadow.visible=false;const low=new THREE.Box3().setFromObject(m.knees[0],true).min.y;assert.ok(low>-.004&&low<.012,`sole ${low}`);m.dispose();
+});
+test('the eyes are no longer covered by the helmet and the gaze clue is visible',()=>{
+  for(let a=-.5;a<=.5;a+=.1)assert.ok(helmetRim(a)>EYE.y+EYE.radius+.012);
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false});m.animate({time:1,speed:0});m.root.updateMatrixWorld(true);
+  for(const eye of m.eyes){const from=world(eye,0,-.02,-1.5),hits=new THREE.Raycaster(from,world(eye,0,0,0).sub(from).normalize()).intersectObject(m.root,true).filter(h=>!h.object.material.transparent&&h.object.material.opacity===1);assert.equal(hits[0].object.parent,eye,'First opaque surface is the eye itself');}
+  const before=m.eyes[0].rotation.y;m.animate({time:1.02,speed:0,visorTarget:new THREE.Vector3(2,1.6,-1.5)});assert.ok(Math.abs(m.eyes[0].rotation.y-before)>.3);
+  m.animate({time:2,speed:0,mannequin:true});assert.equal(m.face.visible,false);assert.equal(m.root.getObjectByName('Tête sans visage').visible,true);m.animate({time:3,speed:0});assert.equal(m.root.getObjectByName('Tête sans visage').visible,false);m.dispose();
+});
+test('one glove mesh holds every pose; the hand with the talkie is the one that closes',()=>{
+  for(const fine of [true,false]){const g=handGeometry(1,fine);assert.equal(g.morphAttributes.position.length,HAND_POSES.length-1);for(const a of [...g.morphAttributes.position,...g.morphAttributes.normal]){assert.equal(a.count,g.attributes.position.count);assert.ok(a.array.every(Number.isFinite));}}
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false}),grip=()=>m.gloves.map(g=>+(g.morphTargetInfluences[0]+g.morphTargetInfluences[1]).toFixed(6));
+  m.animate({time:1,speed:0});assert.deepEqual(grip(),[0,1]);m.animate({time:2,speed:0,handsSwap:true});assert.deepEqual(grip(),[1,0]);m.animate({time:3,speed:0,independent:true});assert.deepEqual(grip(),[0,0]);
+  m.setFarDetail(true);m.animate({time:4,speed:0,talking:true});assert.deepEqual(m.gloves[1].morphTargetInfluences,[0,1]);m.dispose();
+});
+test('raising the talkie is eased while running and exact after a jump; a mirror body keeps the same step',()=>{
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false}),height=()=>world(m.radio,0,0,0).y;m.animate({time:1,speed:0});const low=height();m.animate({time:1.016,speed:0,talking:true});const first=height();
+  for(let i=2;i<30;i++)m.animate({time:1+i*.016,speed:0,talking:true});const top=height();assert.ok(first-low<.1&&top-low>.6);m.animate({time:9,speed:0});assert.ok(Math.abs(height()-low)<.02);
+  const r=createInspector({id:'x',name:'X',slot:0},{nameplate:false,reflectionOnly:true});for(let i=0;i<40;i++){const s={time:2+i*.016,speed:2.3,phase:i*.15};m.animate(s);if(i%3===0||i>30)r.animate(s);}
+  assert.ok(m.hips.every((h,i)=>Math.abs(h.rotation.x-r.hips[i].rotation.x)<.02));m.dispose();r.dispose();
 });

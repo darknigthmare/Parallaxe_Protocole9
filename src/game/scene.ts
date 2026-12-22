@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { strideRate } from './inspector-anatomy';
 import { createInspector, type InspectorIdentity, type InspectorModel, type InspectorAnimation } from './avatar';
 import { createLocation, reflectiveGlass, type LocationWorld } from './locations';
 import { createInspectionProps, INSPECTION_EFFECTS, type InspectionMember } from './inspection-props';
@@ -125,7 +126,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   let doubleAvatar = createInspector(selfIdentity, { nameplate: false });
   scene.add(selfAvatar.root, reflectionAvatar.root, doubleAvatar.root);
   reflectionAvatar.root.visible = false; doubleAvatar.root.visible = false;
-  const poseHistory: { time: number; pose: ScenePose; speed: number; talking: boolean }[] = [];
+  const poseHistory: { time: number; pose: ScenePose; speed: number; phase: number; talking: boolean }[] = [];
+  let selfPhase = 0;
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = .025;
   const center = new THREE.Vector2(0, 0);
@@ -1207,7 +1209,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   }
   function refreshAvatarAppearance(speed: number) {
     const visiblePeers = [...peers.values()].filter(peer => peer.group.visible).sort((a, b) => a.slot - b.slot);
-    selfAvatar.animate({ time: elapsed, speed, talking, pitch: pose.pitch, ...avatarAnomalies(visiblePeers.length === 0, true), radioSignal: effects.has('radio_signal') });
+    selfAvatar.animate({ time: elapsed, speed, phase: selfPhase, talking, pitch: pose.pitch, ...avatarAnomalies(visiblePeers.length === 0, true), radioSignal: effects.has('radio_signal') });
     for (const peer of visiblePeers) peer.model.animate({ time: elapsed, speed: 0, talking: peer.talking, pitch: peer.target.pitch, ...avatarAnomalies(peer === visiblePeers[0]) });
   }
   function avatarAnomalies(selected: boolean, local = false): Partial<InspectorAnimation> {
@@ -1317,21 +1319,22 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     const selfSpeed = active && dt > 0 ? Math.hypot(pose.x - oldX, pose.z - oldZ) / dt : 0;
     selfAvatar.root.position.set(pose.x, 0, pose.z); selfAvatar.root.rotation.y = pose.yaw; selfAvatar.root.visible = active;
     const connectedPeers = [...peers.values()].filter(peer => peer.group.visible).sort((a, b) => a.slot - b.slot);
-    selfAvatar.animate({ time: elapsed, speed: selfSpeed, talking, pitch: pose.pitch, ...avatarAnomalies(connectedPeers.length === 0, true), radioSignal: effects.has('radio_signal') });
+    selfPhase += strideRate(selfSpeed) * dt;
+    selfAvatar.animate({ time: elapsed, speed: selfSpeed, phase: selfPhase, talking, pitch: pose.pitch, ...avatarAnomalies(connectedPeers.length === 0, true), radioSignal: effects.has('radio_signal') });
     // Keep a full second of history without making its duration depend on refresh rate.
     if (active && dt > 0 && (!poseHistory.length || elapsed - poseHistory[poseHistory.length - 1].time >= 1 / 120)) {
-      poseHistory.push({ time: elapsed, pose: { ...pose }, speed: selfSpeed, talking });
+      poseHistory.push({ time: elapsed, pose: { ...pose }, speed: selfSpeed, phase: selfPhase, talking });
       while (poseHistory.length > 2 && poseHistory[1].time < elapsed - 1.15) poseHistory.shift();
       while (poseHistory.length > 180) poseHistory.shift();
     }
-    let remembered = { time: elapsed, pose: { ...pose }, speed: selfSpeed, talking };
+    let remembered = { time: elapsed, pose: { ...pose }, speed: selfSpeed, phase: selfPhase, talking };
     if (effects.has('reflection_delay') && poseHistory.length) {
       remembered = poseHistory[0];
       for (const sample of poseHistory) { if (sample.time <= elapsed - 1) remembered = sample; else break; }
     }
     reflectionAvatar.root.position.set(remembered.pose.x, 0, remembered.pose.z); reflectionAvatar.root.rotation.y = remembered.pose.yaw;
     if (effects.has('reflection_seated')) { reflectionAvatar.root.position.set(2.05, 0, 4.40); reflectionAvatar.root.rotation.y = -Math.PI / 2; }
-    reflectionAvatar.animate({ time: effects.has('reflection_delay') ? remembered.time : elapsed, speed: remembered.speed, talking: remembered.talking, pitch: remembered.pose.pitch, independent: effects.has('reflection_independent'), seated: effects.has('reflection_seated'), badgeCode: effects.has('reflection_badge_code') ? String((Math.abs(selfIdentity.slot) + 1) % 4 + 1).padStart(2, '0') : undefined });
+    reflectionAvatar.animate({ time: effects.has('reflection_delay') ? remembered.time : elapsed, speed: remembered.speed, phase: remembered.phase, talking: remembered.talking, pitch: remembered.pose.pitch, independent: effects.has('reflection_independent'), seated: effects.has('reflection_seated'), badgeCode: effects.has('reflection_badge_code') ? String((Math.abs(selfIdentity.slot) + 1) % 4 + 1).padStart(2, '0') : undefined });
     reflectionAvatar.root.visible = false;
     doubleAvatar.root.position.set(-1.15, 0, -4.8); doubleAvatar.root.rotation.y = Math.atan2(-(pose.x + 1.15), -(pose.z + 4.8));
     doubleAvatar.root.visible = active && effects.has('avatar_double'); doubleAvatar.animate({ time: elapsed, speed: 0 });

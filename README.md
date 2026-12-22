@@ -4,7 +4,7 @@
 
 Aussi dans ce lot : relief et effets d’image réglables, six tenues, douze fragments, dossiers de mission, musique d’accueil et de fin, voix écrite du lieu, salle finale parcourable, interface jusqu’à 140 %, contraste élevé et manette remappable. Touche **C** : photo.
 
-Catalogue : 119/120. Détails et limites : [QA bible](docs/QA_BIBLE_20261222.md).
+Catalogue : 119/120. Détails et limites : [QA bible](docs/QA_BIBLE_20261222.md), puis [QA corps](docs/QA_CORPS_20261222.md) pour les mains, le visage, la marche et la fin « Dernier témoin ».
 
 ## Météo, mer, dépôt d’archives et trois fins — 22 décembre 2026
 
@@ -159,7 +159,7 @@ Le serveur du jeu n’enregistre pas la voix. Il échange seulement la signalisa
 
 Les personnages sont des modèles procéduraux originaux, articulés : tête, casque, visière, bras, mains, doigts, jambes, chaussures, tenue, harnais, sac et talkie. Le joueur voit son corps en baissant le regard. Les coéquipiers ont une couleur et un indicatif distincts ; leurs positions sont interpolées et leurs bras réagissent à la transmission.
 
-L’inspecteur exporté contient **53 990 triangles, 58 maillages et 12 articulations rigides**, avec trois clips : Marche, Radio et Salut. Le fichier GLB conserve les matériaux PBR et s’importe indépendamment dans un outil 3D. Son animation utilise des nœuds articulés ; il ne s’agit pas d’un personnage à déformation souple de la peau. Les lettrages des badges et les étiquettes de nom générés dans le jeu ne sont pas embarqués dans cet export.
+L’inspecteur exporté contient **62 574 triangles, 52 maillages et 14 articulations rigides**, avec trois clips : Marche, Radio et Salut. Le fichier GLB conserve les matériaux PBR et s’importe indépendamment dans un outil 3D. Son animation utilise des nœuds articulés ; il ne s’agit pas d’un personnage à déformation souple de la peau. Les lettrages des badges et les étiquettes de nom générés dans le jeu ne sont pas embarqués dans cet export.
 
 Les nouvelles anomalies peuvent rendre un badge vierge, agrandir le corps, changer la main du talkie, déplacer les yeux sous la visière ou soulever les pieds de 20 cm. Le reflet peut rester assis sur un tabouret vide ou porter un autre numéro de badge. En solo, le corps local ou son reflet fournit la preuve.
 

@@ -5,6 +5,9 @@ Demande permanente de l’utilisateur. Terminer chaque compte rendu par :
 
 Quand une fiche devient jouable, l’ajouter avec sa preuve dans `docs/progression.json`. Ne pas y inscrire une version partielle ni un essai humain non réalisé. Meshy : refusé par l’utilisateur le 22 décembre 2026, ne pas le lancer ni le reproposer sans nouvelle demande.
 
+## Reprise Corps — 22 décembre 2026
+Base d78c887. Lire `docs/QA_CORPS_20261222.md`. `inspector-anatomy.ts` porte les formes et la marche, `avatar.ts` les états. Tout nouveau module importé par `avatar.ts` s’ajoute aux listes de `scene.geometry`, `shadow`, `comfort-image` et `export-inspector.mjs`. Les poses de gant sont des morphs de même topologie. Un saut de temps applique la pose exacte ; seul un petit pas continu est adouci. Un reflet reçoit la même `phase` que son corps. Le mannequin ne respire ni ne cligne. Relancer `node scripts/export-inspector.mjs` si le corps change. Fin « Dernier témoin » : `node tests/browser-modes.mjs witness`.
+
 ## Reprise Bible — 22 décembre 2026
 Base 685864c. Lire `docs/QA_BIBLE_20261222.md`. Les règles d’équipe (`RunRules`) sont facultatives : ne jamais modifier le premier tirage, ni combiner un effet de pièce entière. `run.second` est aussi secret que le premier cas. P0 (`presence.ts`) est publique, avance côté serveur et n’est jamais une anomalie ni un support inspectable. Une photo ne part qu’après le verdict et n’est servie que par `?photos=1`. Le canal de proximité est un gain d’écoute, pas un secret. `profile.ts` ne débloque que des textes et des couleurs. Post-traitement : exposition fixe, rien qui varie dans le temps. Départ de passage : chaque slot a sa place, ne pas remettre tout le monde à x=0. Tests : `test:modes`, `test:comfort`, `test:scene`, `test:browser-modes` (`coop` ou `finale` pour une moitié). Classeur Excel non régénéré.
 

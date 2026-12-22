@@ -1,0 +1,23 @@
+{
+  "schema": "parallaxe-reprise-corps-v1",
+  "date": "2026-12-22",
+  "base_commit": "d78c887d40bf6858db4ea4ae63ad3fe03e26c9bb",
+  "workstream_csv": "docs/CHANTIERS_CORPS_20261222.csv",
+  "qa": "docs/QA_CORPS_20261222.md",
+  "workbook_regenerated": false,
+  "runtime": 119,
+  "remaining": 1,
+  "items": 600,
+  "updates": {
+    "W09": {
+      "etat": "Gants articulés qui tiennent vraiment le talkie, visage modelé, bottes et chevilles, marche à deux segments sans glissement, clignement et respiration. Tout est calculé par le code : ni sculpt, ni peau pondérée, ni capture de mouvement.",
+      "prochaine_recette": "Faire regarder un équipier qui marche, parle et tourne la tête, de près et dans un miroir ; relever ce qui gêne avant de commander un modèle sculpté.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_CORPS_20261222.md"
+    },
+    "W26": {
+      "etat": "« Dernier témoin » atteint par une vraie traversée de neuf diagnostics dans deux navigateurs.",
+      "prochaine_recette": "Faire jouer la traversée complète à deux personnes et recueillir leur lecture de la fin.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_CORPS_20261222.md"
+    }
+  }
+}

@@ -39,6 +39,8 @@ type Credentials = {code:string;token:string;selfId:string};
 type Reveal={correct:boolean;hasAnomaly:boolean;title:string;description:string;anomalyId?:string|null;observerNames?:string[];second?:{title:string;description:string;anomalyId:string;observerNames?:string[]}|null};
 type OnlineState=PublicRoom;
 type SessionResponse={code?:string;token?:string;selfId?:string;state?:OnlineState;error?:string;message?:string};
+/** Only true while the team has not concluded: never shown over a verdict. */
+const VOTE_SENT="Diagnostic transmis. Attendez l’accord de l’équipe.";
 const LETTERS=["α","β","γ","δ"];
 const TARGET_NAMES:Record<string,string>={"rain-well":"puits de pluie","music-box":"boîte à musique",coat:"manteau de service",extinguisher:"extincteur",stars:"fenêtre G9","aged-photo":"portrait P9",landing:"palier de service",assignment:"dossier D2",luggage:"consigne C9",document:"dossier 09",newspaper:"journal",hourglass:"sablier",cup:"tasse",keys:"râtelier",iv:"pied de perfusion",train:"tableau du quai",signal:"signalisation",tracks:"voies",bed:"lit",player:"inspecteur",guestbook:"registre des arrivées",glove:"gant du vestiaire","weather-photo":"photographie du quai","team-photo":"photographie de service","floor-map":"plan d’étage",regulations:"règlement",occupancy:"compteur des occupants",table:"table du chalet",fireplace:"cheminée"};
 function safeRead<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}}
@@ -508,7 +510,7 @@ export default function Game({portable=false}:{portable?:boolean}){
   };
   const startProtocol=()=>submitDecision("start");
   const nextRound=async()=>{if(!currentDecision())return;audio.current?.start();if(online){if(!await submitDecision("next")||!currentDecision())return;}else if(run){setRun(advanceRun(run));}setModal("none");};
-  const vote=async(value:boolean)=>{if(phase!=="inspect"||!currentDecision())return;if(online){const result=await submitDecision("vote",{vote:value});if(result&&currentDecision()){setModal("none");notify("Diagnostic transmis. Attendez l’accord de l’équipe.");}}else if(run){blockControls();setRun(evaluateRun(run,value));setModal("none");}};
+  const vote=async(value:boolean)=>{if(phase!=="inspect"||!currentDecision())return;if(online){const result=await submitDecision("vote",{vote:value});if(result&&currentDecision()){setModal("none");notify(VOTE_SENT);}}else if(run){blockControls();setRun(evaluateRun(run,value));setModal("none");}};
   const switchView=()=>{if(online)return;setSlot(s=>1-s);audio.current?.tone("signal");notify(`Perception ${slot===0?"BÊTA":"ALPHA"}. Comparez le même objet.`);};
   const takePhoto=()=>{
     if(!rules.photos||phase!=="inspect"||inputBlocked||!currentDecision())return;
@@ -710,7 +712,7 @@ export default function Game({portable=false}:{portable?:boolean}){
       {error&&<p className="error-line" role="alert"><AlertTriangle size={15}/>{error}</p>}
     </section></div>}
     {playing&&modal==="none"&&acousticCaption&&<div className="acoustic-caption" role="status" aria-live="polite"><span>ÉCOUTE LOCALE</span><p>{acousticCaption}</p><button onClick={()=>{engine.current?.stopListening();audio.current?.stopObservations();}}>Reposer / arrêter</button></div>}
-    {toast&&<div className="toast" role="status"><Radio size={15}/>{toast}</div>}
+    {toast&&!(roundFinished&&toast===VOTE_SENT)&&<div className="toast" role="status"><Radio size={15}/>{toast}</div>}
     {error&&modal==="none"&&phase!=="lobby"&&!roundFinished&&<div className="global-error" role="alert">{error}<button aria-label="Fermer l’erreur" onClick={()=>setError("")}><X size={15}/></button></div>}
   </main>;
 }
