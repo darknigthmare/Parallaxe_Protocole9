@@ -96,11 +96,11 @@ try {
     };
   `);
   source = source.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-  for (const name of ['levels', 'mission-records', 'avatar', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
+  for (const name of ['levels', 'mission-records', 'avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
     let module = ts.transpileModule(fs.readFileSync(path.join(project, `src/game/${name}.ts`), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
     module = module.replace("from 'three'", `from ${JSON.stringify(threeModule)}`);
     module = module.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
+    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
     const compiledModule = path.join(directory, `${name}.mjs`); fs.writeFileSync(compiledModule, module);
     source = source.replace(`from './${name}'`, `from ${JSON.stringify(pathToFileURL(compiledModule).href)}`);
   }
@@ -1229,6 +1229,45 @@ try {
     aimFieldDocument('hotel');game.setView({phase:'reference',levelId:'metro',contextKey:'replacement',loop:2});assert.equal(game.getMissionDocument(),null);
   });
   game.setView({phase:'reference',levelId:'hotel',effects:[]});game.setActive(false);game.update(0);
+  check('A26: eye, bodies, doors and widths share one metric scale in every location',()=>{
+    game.setActive(true);
+    for(const id of ['hotel','metro','clinic','cabin','observatory','archives']){
+      game.setView({phase:'reference',levelId:id,effects:[],contextKey:'scale-'+id});game.setPose({x:0,z:9,yaw:0,pitch:0});game.update(0);scene.updateMatrixWorld(true);
+      assert.ok(Math.abs(renderer.camera.position.y-1.67)<.03,id);
+      // Real walkable width at the entry, from collisions.
+      const reach=side=>{game.setPose({x:0,z:9,yaw:0,pitch:0});for(let i=0;i<240;i++){game.setInput({forward:0,strafe:side,sprint:false});game.update(.05);}game.setInput({forward:0,strafe:0,sprint:false});return game.getPose().x;};
+      const width=reach(1)-reach(-1);assert.ok(width>3&&width<9,`${id} ${width}`);
+    }
+    game.setView({phase:'reference',levelId:'hotel',effects:[]});game.update(0);
+    for(const slot of [0,1,2,3]){const m=createInspector({id:'s'+slot,name:'S',slot},{nameplate:false});m.root.updateMatrixWorld(true);const h=new THREE.Box3().setFromObject(m.root,true).getSize(new THREE.Vector3()).y;assert.ok(h>1.6&&h<2.0,`${slot} ${h}`);m.dispose();}
+  });
+  check('A32: each quality keeps the same visible proof for every visual case',()=>{
+    const state=root=>{const out=[];(function walk(o){if(!o.visible)return;const m=o.material;if(o.isMesh)out.push([o.uuid,...[...o.position.toArray(),...o.quaternion.toArray(),...o.scale.toArray()].map(v=>+v.toFixed(5)),o.geometry?.uuid,m&&!Array.isArray(m)?[m.uuid,m.color?.getHex(),m.emissive?.getHex(),+(m.emissiveIntensity??0).toFixed(3),+(m.opacity??1).toFixed(3)].join():''].join());for(const c of o.children)walk(c);})(root);return out;};
+    const cases=[...SCENE_EFFECTS];assert.ok(cases.length>60);
+    for(const id of cases){
+      const views=[];for(const quality of ['low','medium','high']){
+        game.setQuality(quality);
+        game.setView({phase:'reference',levelId:'hotel',effects:[],contextKey:'proof'});game.update(0);game.setView({phase:'inspect',levelId:'hotel',effects:[id],contextKey:'proof',loop:1});game.setPose({x:0,z:4,yaw:0,pitch:0});game.update(0);
+        views.push(state(scene));
+      }
+      const base=new Set(views[0]);for(const v of views.slice(1)){assert.equal(v.length,base.size,id);assert.deepEqual(v.filter(x=>!base.has(x)).slice(0,3),[],id);}
+    }
+    game.setQuality('high');game.setView({phase:'reference',levelId:'hotel',effects:[]});game.update(0);
+  });
+  check('a colleague at the same spot leaves the main view but stays in mirrors, then comes back',()=>{
+    game.setView({phase:'reference',levelId:'hotel',effects:[]});game.setPose({x:0,z:4,yaw:0,pitch:0});const original=renderer.render,seen=[];
+    const at=x=>{game.setPeers([{id:'close',name:'Close',slot:1,connected:true,pose:{x,y:1.65,z:4,yaw:0,pitch:0}}]);for(let i=0;i<40;i++)game.update(.05);};
+    renderer.render=function(s,c){const badge=[];s.traverse(o=>{if(o.userData.inspect?.id==='player'&&o.userData.inspect.label==='Close')badge.push(o);});const body=[];for(const root of badge)root.traverse(o=>{if(o.isMesh)body.push(o.layers.mask);});if(body.length)seen.push([c===renderer.camera,body]);return original.call(this,s,c);};
+    try{at(.1);assert.ok(seen.length);const near=seen.at(-1)[1];assert.ok(near.every(m=>m===2),'Only the mirror layer');at(2);assert.ok(seen.at(-1)[1].some(m=>m&1),'Visible again');}
+    finally{renderer.render=original;game.setPeers([]);game.update(0);}
+  });
+  check('P0 is visible only as a public state and never becomes an inspectable support',()=>{
+    game.setView({phase:'inspect',levelId:'hotel',effects:[],loop:3,contextKey:'p0'});game.setPose({x:0,z:4,yaw:0,pitch:0});
+    const figure=scene.getObjectByName('Présence P0 — règle d’équipe');assert.ok(figure);assert.equal(figure.visible,false);
+    game.setPresence({phase:'active',x:0,z:0,progress:0,watched:true,contact:false});game.update(.02);assert.equal(figure.visible,true);assert.equal(figure.userData.inspect,undefined);
+    game.setView({phase:'inspect',levelId:'hotel',effects:[],loop:4,contextKey:'p0'});game.update(.02);assert.equal(figure.visible,false,'A new passage forgets it');
+    game.setView({phase:'reference',levelId:'hotel',effects:[],loop:5});game.setPresence({phase:'active',x:0,z:0,progress:0,watched:true,contact:false});game.update(.02);assert.equal(figure.visible,false,'Never in the reference passage');
+  });
   check('quality caps, peer cleanup and ready callback are consistent', () => {
     game.setQuality('medium'); assert.equal(renderer.pixelRatio, 1.25);
     game.setQuality('low'); assert.equal(renderer.pixelRatio, 1);

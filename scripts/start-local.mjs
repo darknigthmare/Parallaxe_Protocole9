@@ -28,7 +28,7 @@ if(needsBuild){
   try{const {buildLocal}=await import('../standalone/build.mjs');await buildLocal();}
   catch(error){throw new Error(`Préparation locale impossible. Exécutez npm install puis npm run local -- --build. ${error.message}`);}
 }
-const {createRoom,joinRoom,actRoom,authenticate,projectRoom,makePlayer,validateName,validateCode,SessionError,SESSION_TTL,upgradeRoom}=await import(pathToFileURL(join(domainDir,'session.mjs')));
+const {readRules,createRoom,joinRoom,actRoom,authenticate,projectRoom,makePlayer,validateName,validateCode,SessionError,SESSION_TTL,upgradeRoom}=await import(pathToFileURL(join(domainDir,'session.mjs')));
 const {makeRadioConfig}=await import(pathToFileURL(join(domainDir,'radio-config.mjs')));
 const {isLevelId}=await import(pathToFileURL(join(domainDir,'levels.mjs')));
 
@@ -65,7 +65,7 @@ async function api(request,response,url){
     const key=validateCode(url.searchParams.get('code'));let room=readRoom(key);const actor=authenticate(room,bearer(request));
     if(url.searchParams.get('radioConfig')==='1')return json(response,200,await makeRadioConfig(process.env,actor.id));
     if(Date.now()-actor.lastSeen>=5000)room=put(actRoom(room,actor.id,'ping',{},Date.now()));
-    return json(response,200,{state:projectRoom(room,actor.id,Date.now())});
+    return json(response,200,{state:projectRoom(room,actor.id,Date.now(),{photos:url.searchParams.get('photos')==='1'})});
   }
   if(request.method!=='POST')return json(response,405,{error:'Méthode non prise en charge.'});
   const payload=await body(request);
@@ -74,7 +74,7 @@ async function api(request,response,url){
     for(const [existing,entry] of rooms)if(entry.expiresAt<Date.now())rooms.delete(existing);
     do{key=code();}while(rooms.has(key));
     const now=Date.now();const actor=makePlayer(randomUUID(),name,hash(access),0,now,payload.namedVoiceConsent===true);
-    const room=put(createRoom(key,actor,payload.difficulty==='relaxed'?'relaxed':'standard',token(),now,{mode:payload.mode==='single'?'single':'campaign',levelId:isLevelId(payload.levelId)?payload.levelId:'hotel'}));
+    const room=put(createRoom(key,actor,payload.difficulty==='relaxed'?'relaxed':'standard',token(),now,{mode:payload.mode==='single'?'single':'campaign',levelId:isLevelId(payload.levelId)?payload.levelId:'hotel',rules:readRules(payload.rules)}));
     return json(response,201,{code:key,token:access,selfId:actor.id,state:projectRoom(room,actor.id,now)});
   }
   const key=validateCode(payload.code);

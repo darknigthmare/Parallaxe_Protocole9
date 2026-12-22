@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 const temp=await mkdtemp(join(tmpdir(),'parallaxe-acoustic-'));
-for(const name of ['acoustic-state','spoken-bank','spoken-pcm','acoustic-pcm','acoustic-audio','levels','catalog','rules','session']) {
+for(const name of ['acoustic-state','spoken-bank','spoken-pcm','acoustic-pcm','acoustic-audio','levels','catalog','rules','presence','session']) {
   const code=stripTypeScriptTypes(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8'),{mode:'transform'})
     .replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");
   await writeFile(join(temp,`${name}.mjs`),code);

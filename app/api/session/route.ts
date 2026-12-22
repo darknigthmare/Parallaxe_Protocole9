@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { createRoom,joinRoom,actRoom,authenticate,projectRoom,makePlayer,validateName,validateCode,SessionError,SESSION_TTL,upgradeRoom,type Room,type DecisionRejection } from '../../../src/game/session';
+import {readRules,createRoom,joinRoom,actRoom,authenticate,projectRoom,makePlayer,validateName,validateCode,SessionError,SESSION_TTL,upgradeRoom,type Room,type DecisionRejection } from '../../../src/game/session';
 import type { Difficulty } from '../../../src/game/rules';
 import {isLevelId} from '../../../src/game/levels';
 import {makeRadioConfig,type IceSettings} from '../../../src/game/radio-config';
@@ -55,7 +55,7 @@ export async function GET(request:Request){
     if(new URL(request.url).searchParams.get('radioConfig')==='1')return Response.json(await makeRadioConfig(env as unknown as IceSettings,self.id,now),{headers});
     // A five-second heartbeat is sufficient; ordinary state polls stay read-only.
     if(now-self.lastSeen>=5000){room=await mutate(code,current=>{const actor=authenticate(current,hash);return actRoom(current,actor.id,'ping',{},Date.now());});self=authenticate(room,hash);}
-    return Response.json({state:projectRoom(room,self.id,Date.now())},{headers});
+    return Response.json({state:projectRoom(room,self.id,Date.now(),{photos:new URL(request.url).searchParams.get('photos')==='1'})},{headers});
   }catch(error){return failure(error);}
 }
 export async function POST(request:Request){
@@ -74,7 +74,7 @@ export async function POST(request:Request){
       const player=makePlayer(crypto.randomUUID(),name,hash,0,now,payload.namedVoiceConsent===true);
       await db().prepare('DELETE FROM parallaxe_sessions WHERE code IN (SELECT code FROM parallaxe_sessions WHERE expires_at < ? LIMIT 25)').bind(now).run();
       for(let attempt=0;attempt<6;attempt++){
-        const code=makeCode();const room=createRoom(code,player,difficulty,secret(),now,{mode:payload.mode==='single'?'single':'campaign',levelId:isLevelId(payload.levelId)?payload.levelId:'hotel'});
+        const code=makeCode();const room=createRoom(code,player,difficulty,secret(),now,{mode:payload.mode==='single'?'single':'campaign',levelId:isLevelId(payload.levelId)?payload.levelId:'hotel',rules:readRules(payload.rules)});
         const inserted=await db().prepare('INSERT OR IGNORE INTO parallaxe_sessions (code,version,data,updated_at,expires_at) VALUES (?,0,?,?,?)').bind(code,JSON.stringify(room),now,now+SESSION_TTL).run();
         if(inserted.meta.changes===1)return Response.json({code,token,selfId:player.id,state:projectRoom(room,player.id,now)},{status:201,headers});
       }

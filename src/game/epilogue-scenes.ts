@@ -1,6 +1,6 @@
 /** Two short closing rooms. They read public results only: kept notes, or the names already shown to the team. */
 import * as THREE from 'three';
-import type {FilmRoom} from './concordance-scene';
+import type {FilmRoom,WalkPose} from './concordance-scene';
 import {createCoast,createWeatherKit} from './weather-world';
 import {weatherFor} from './weather';
 
@@ -35,6 +35,19 @@ function studio(background:string){
   return {scene,camera,own,mat,mesh,box,rod,print,look,aspect:ratio,dispose};
 }
 
+/** Z14 — the walkable ring stays between the table and the nine lamps. */
+export function clampWalk(x:number,z:number):{x:number;z:number}{
+  if(!Number.isFinite(x)||!Number.isFinite(z))return {x:0,z:2.4};
+  const r=Math.hypot(x,z);if(r<.001)return {x:0,z:1.75};const k=THREE.MathUtils.clamp(r,1.75,2.85)/r;return {x:x*k,z:z*k};
+}
+export const witnessPlace=(i:number)=>{const a=Math.PI/2+i/9*Math.PI*2;return {x:Math.cos(a)*3.45,z:-Math.sin(a)*3.45};};
+/** Standing place and heading in front of one lamp: also the path for pads and switches. */
+export function facingWitness(i:number):WalkPose{const p=witnessPlace(((i%9)+9)%9),k=2.15/3.45,x=p.x*k,z=p.z*k;return {x,z,yaw:Math.atan2(-(p.x-x),-(p.z-z)),pitch:-.08};}
+export function witnessInView(e:WalkPose):number{
+  let best=-1,score=Math.cos(.30);
+  for(let i=0;i<9;i++){const p=witnessPlace(i),dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);if(d>2.6)continue;const c=(-Math.sin(e.yaw)*dx-Math.cos(e.yaw)*dz)/d;if(c>score){score=c;best=i;}}
+  return best;
+}
 /** N08 — the final hall: central table and nine witnesses which light up and stay lit. */
 export function buildDossierRoom():FilmRoom{
   const s=studio('#080d0f');
@@ -72,7 +85,12 @@ export function buildDossierRoom():FilmRoom{
       else if(shot===1)s.look([.10-.10*pan,2.05,.95-.10*pan],[0,.85,.03],46,aspect,1.75);
       else s.look([0,3.55+.45*pan,3.05+.35*pan],[0,.55,.25],82,aspect,1.7);
     }
-    pose(0,1);return {scene:s.scene,camera:s.camera,pose,dispose:s.dispose,pages,witnesses};
+    function walk(e:WalkPose,aspect:number){
+      const at=clampWalk(e.x,e.z),seen=witnessInView({...e,...at}),c=Math.cos(e.pitch);
+      witnesses.forEach((m,i)=>{m.emissiveIntensity=i===seen?3.1:2.3;});ring.forEach(l=>{l.intensity=9;});
+      s.look([at.x,1.66,at.z],[at.x-Math.sin(e.yaw)*c,1.66+Math.sin(e.pitch),at.z-Math.cos(e.yaw)*c],62,aspect,1.3);return seen;
+    }
+    pose(0,1);return {scene:s.scene,camera:s.camera,pose,walk,dispose:s.dispose,pages,witnesses};
   }catch(error){s.dispose();throw error;}
 }
 

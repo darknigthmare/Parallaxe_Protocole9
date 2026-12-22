@@ -10,7 +10,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const root=new URL('../',import.meta.url);
 const temporary=await mkdtemp(join(tmpdir(),'p9-vercel-boundary-'));
 for(const group of ['game','vercel'])await mkdir(join(temporary,group));
-for(const name of ['game/levels','game/catalog','game/rules','game/session','game/radio-config','vercel/session-handler','vercel/supabase-store']){
+for(const name of ['game/levels','game/catalog','game/rules','game/presence','game/session','game/radio-config','vercel/session-handler','vercel/supabase-store']){
   const code=stripTypeScriptTypes(await readFile(new URL('src/'+name+'.ts',root),'utf8'))
     .replace(/from '((?:\.\.\/|\.\/)[^']+)'/g,"from '$1.mjs'");
   await writeFile(join(temporary,name+'.mjs'),code);

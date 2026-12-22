@@ -8,7 +8,7 @@ import {createHmac} from 'node:crypto';
 import {stripTypeScriptTypes} from 'node:module';
 
 const temp=await mkdtemp(join(tmpdir(),'parallaxe-radio-'));
-for(const name of ['levels','catalog','rules','session','radio-evidence','radio','radio-config']){
+for(const name of ['levels','catalog','rules','presence','session','radio-evidence','radio','radio-config']){
   const source=await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8');
   const output=stripTypeScriptTypes(source).replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");
   await writeFile(join(temp,`${name}.mjs`),output);

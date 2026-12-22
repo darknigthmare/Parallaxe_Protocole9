@@ -12,6 +12,10 @@ import { OBSERVATION_EFFECTS, type StarMask } from './observation-state';
 import { isLevelId, type LevelId } from './levels';
 import { missionNote } from './mission-records';
 import { weatherFor, type Weather } from './weather';
+import { createRelief } from './material-relief';
+import { createPostFx } from './post-fx';
+import { createPresenceModel } from './presence-model';
+import type { PublicPresence } from './presence';
 import { createWeatherKit } from './weather-world';
 import { createAcousticState, ACOUSTIC_EFFECTS } from './acoustic-state';
 import { createSpokenWorld } from './spoken-world';
@@ -65,6 +69,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   }
   let environmentTarget = bakeEnvironment();
   scene.environment = environmentTarget.texture; scene.environmentIntensity = .28;
+  const relief = createRelief(), postFx = createPostFx(renderer);
   const camera = new THREE.PerspectiveCamera(65, 1, .06, 65);
   camera.rotation.order = 'YXZ';
   const world = new THREE.Group();
@@ -128,7 +133,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   const peerGroup = new THREE.Group();
   peerGroup.name = 'Connected inspectors';
   scene.add(peerGroup);
-  const peers = new Map<string, { group: THREE.Group; model: InspectorModel; target: ScenePose; name: string; talking: boolean; slot: number }>();
+  const peers = new Map<string, { group: THREE.Group; model: InspectorModel; target: ScenePose; name: string; talking: boolean; slot: number; outfit: number }>();
 
   // Textures are procedural and deterministic: a reference passage never changes by accident.
   function seeded(seed = 8941) {
@@ -1007,11 +1012,21 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     const location = createLocation(id);
     extraWorlds[id] = location;
     location.root.visible = false;
-    scene.add(location.root); targets.push(...location.targets);
+    scene.add(location.root); relief.apply(location.root); trimShadows(location.root); targets.push(...location.targets);
     for (const reflector of location.reflectors) configureReflector(reflector);
     if ('setQuality' in location) location.setQuality(quality);
     return location;
   }
+  const presence = createPresenceModel(); scene.add(presence.root);
+  /** Under 3.5 cm an object is smaller than about two shadow texels: it only costs a draw. */
+  function trimShadows(root: THREE.Object3D) {
+    root.traverse(object => {
+      const m = object as THREE.Mesh; if (!m.isMesh || !m.castShadow || !m.geometry) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      if ((m.geometry.boundingSphere?.radius ?? 1) < .035) m.castShadow = false;
+    });
+  }
+  for (const root of [world, commonWorld]) { relief.apply(root); trimShadows(root); }
   function resizeReflector(surface: Reflector) {
     surface.getRenderTarget().setSize(quality === 'high' ? 512 : quality === 'medium' ? 256 : 128,
       quality === 'high' ? 768 : quality === 'medium' ? 384 : 192);
@@ -1053,7 +1068,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       target=null;poseHistory.length=0;environmentKey='';
     }
     const nextPhase = view.phase || phase, nextLoop = view.loop || 0;
-    if (nextPhase !== phase || nextLoop !== loop) target = null;
+    if (nextPhase !== phase || nextLoop !== loop) { target = null; presence.set(null); }
     phase = nextPhase; loop = nextLoop;
     effects = new Set((phase === 'reference' ? [] : view.effects || []).filter(e => (SCENE_EFFECTS as readonly string[]).includes(e)));
     const nextLevel = isLevelId(view.levelId) ? view.levelId : levelId;
@@ -1147,7 +1162,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     refreshAvatarAppearance(0);
   }
   function setQuality(q: 'low' | 'medium' | 'high') {
-    quality = q; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.5 : q === 'medium' ? 1.25 : 1));
+    quality = q; postFx.set({ quality: q }); relief.setStrength(q === 'low' ? 0 : 1); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.5 : q === 'medium' ? 1.25 : 1));
     renderer.shadowMap.enabled = q !== 'low';
     moon.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
     if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
@@ -1156,12 +1171,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     for (const location of Object.values(extraWorlds)) if ('setQuality' in location) location.setQuality(q);
     particles.visible = q !== 'low'; currentWidth = 0;
   }
-  function createPeer(id: string, name: string, slot: number, color?: number) {
-    const model = createInspector({ id, name, slot, color }); const group = model.root; peerGroup.add(group);
+  function createPeer(id: string, name: string, slot: number, color?: number, outfit = 0) {
+    const model = createInspector({ id, name, slot, color, outfit }); const group = model.root; peerGroup.add(group);
     tag(group, 'player', name, { kind: 'peer', id });
     tag(model.radio, 'radio', `Talkie-walkie de ${name}`);
-    const result = { group, model, target: { x: 0, y: 1.67, z: 9, yaw: 0, pitch: 0 }, name, talking: false, slot };
+    const result = { group, model, target: { x: 0, y: 1.67, z: 9, yaw: 0, pitch: 0 }, name, talking: false, slot, outfit };
     peers.set(id, result); return result;
+  }
+  function removePeer(id: string) {
+    const peer = peers.get(id); if (!peer) return;
+    shadowWorld.release(id);peerGroup.remove(peer.group); peers.delete(id);
+    removeInspectionTargets(peer.group); peer.model.dispose();
   }
   function setPeers(items: any[]) {
     motionPeers = items.filter(item=>String(item.id)!==selfIdentity.id).slice(0,4).map(item=>({
@@ -1171,7 +1191,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       const id = String(item.id || item.playerId || String(item.slot ?? index));
       if (id === selfIdentity.id) return;
       ids.add(id);
-      const peer = peers.get(id) || createPeer(id, String(item.name || item.label || `Inspecteur ${index + 1}`), Number.isInteger(item.slot) ? item.slot : index, typeof item.color === 'number' ? item.color : undefined);
+      const outfit = Number.isInteger(item.outfit) ? item.outfit : 0;
+      if (peers.has(id) && peers.get(id)!.outfit !== outfit) removePeer(id);
+      const peer = peers.get(id) || createPeer(id, String(item.name || item.label || `Inspecteur ${index + 1}`), Number.isInteger(item.slot) ? item.slot : index, typeof item.color === 'number' ? item.color : undefined, outfit);
       const p = item.pose || item;
       if (Number.isFinite(p.x) && Number.isFinite(p.z)) {
         peer.target = { x: THREE.MathUtils.clamp(p.x, -3.4, 3.4), y: 1.67, z: THREE.MathUtils.clamp(p.z, -15, 11.2), yaw: Number(p.yaw) || 0, pitch: Number(p.pitch) || 0 };
@@ -1180,10 +1202,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       peer.group.visible = item.connected !== false;
       peer.talking = item.talking === true;
     });
-    for (const [id, peer] of peers) if (!ids.has(id)) {
-      shadowWorld.release(id);peerGroup.remove(peer.group); peers.delete(id);
-      removeInspectionTargets(peer.group); peer.model.dispose();
-    }
+    for (const id of [...peers.keys()]) if (!ids.has(id)) removePeer(id);
     updateWitnessVisibility(); updateInspectionRoster();
   }
   function refreshAvatarAppearance(speed: number) {
@@ -1201,8 +1220,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     };
   }
   function setIdentity(identity: InspectorIdentity) {
-    const next = { id: String(identity.id || 'local'), name: String(identity.name || 'Inspecteur').slice(0, 24), slot: Number.isInteger(identity.slot) ? identity.slot : 0, color: identity.color };
-    if (next.id === selfIdentity.id && next.name === selfIdentity.name && next.slot === selfIdentity.slot && next.color === selfIdentity.color) return;
+    const next = { id: String(identity.id || 'local'), name: String(identity.name || 'Inspecteur').slice(0, 24), slot: Number.isInteger(identity.slot) ? identity.slot : 0, color: identity.color, outfit: identity.outfit ?? 0 };
+    if (next.id === selfIdentity.id && next.name === selfIdentity.name && next.slot === selfIdentity.slot && next.color === selfIdentity.color && next.outfit === (selfIdentity.outfit ?? 0)) return;
     shadowWorld.release(selfIdentity.id);shadowWorld.interrupt();
     for (const model of [selfAvatar, reflectionAvatar, doubleAvatar]) { scene.remove(model.root); removeInspectionTargets(model.root); model.dispose(); }
     selfIdentity = next;
@@ -1322,6 +1341,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       const delta = Math.atan2(Math.sin(peer.target.yaw - peer.group.rotation.y), Math.cos(peer.target.yaw - peer.group.rotation.y));
       peer.group.rotation.y += delta * (1 - Math.exp(-dt * 12));
       const speed = dt > 0 ? before.distanceTo(peer.group.position) / dt : 0;
+      // Hysteresis: a colleague standing at the limit never alternates between two meshes.
+      const away = Math.hypot(peer.group.position.x - camera.position.x, peer.group.position.z - camera.position.z);
+      peer.model.setFarDetail(away > (peer.model.isFarDetail() ? 8 : 9.5));
       peer.model.animate({ time: elapsed, speed, talking: peer.talking, pitch: peer.target.pitch, ...avatarAnomalies(peer === connectedPeers[0]) });
     }
     shadowWorld.update(dt,selfIdentity.id,[{id:selfIdentity.id,x:pose.x,z:pose.z,yaw:pose.yaw,talking},...motionPeers.map(p=>({id:p.id,x:p.pose.x,z:p.pose.z,yaw:p.pose.yaw,connected:p.connected,talking:peers.get(p.id)?.talking}))],
@@ -1337,9 +1359,28 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
         if (visible && found) { target = found; break; }
       }
     } else if (!active) target = null;
+    presence.update(dt, elapsed, pose, cameraReduceMotion);
     renderer.info.reset?.();
-    renderer.render(scene, camera);
+    drawFrame();
     if (!shaderCompiled) { shaderCompiled = true; opts.onReady?.(); }
+  }
+  function drawFrame() {
+    // Crossing a colleague must not show the inside of a helmet. Layer 1 keeps that body in every mirror.
+    const hidden: [THREE.Object3D, number][] = [];
+    for (const p of peers.values()) if (p.group.visible && Math.hypot(p.group.position.x - camera.position.x, p.group.position.z - camera.position.z) < .38)
+      p.group.traverse(o => { hidden.push([o, o.layers.mask]); o.layers.set(1); });
+    try { if (postFx.active) postFx.render(scene, camera); else renderer.render(scene, camera); }
+    finally { for (const [o, mask] of hidden) o.layers.mask = mask; }
+  }
+  /** C15 — a small copy of this player's own frame. Nothing leaves the device from here. */
+  function capturePhoto(limit = 11_800): { data: string; landmark: string } | null {
+    if (!alive || !graphicsAvailable || !active || phase !== 'inspect') return null;
+    drawFrame(); // The drawing buffer is only readable in the task that filled it.
+    const width = 320, height = Math.max(120, Math.min(320, Math.round(width * canvas.height / Math.max(1, canvas.width))));
+    const copy = document.createElement('canvas'); copy.width = width; copy.height = height;
+    const ctx = copy.getContext('2d'); if (!ctx) return null; ctx.drawImage(canvas, 0, 0, width, height);
+    for (const q of [.72, .55, .4, .28, .18]) { const data = copy.toDataURL('image/jpeg', q); if (data.length <= limit) return { data, landmark: target?.label ?? 'Vue d’ensemble' }; }
+    return null;
   }
   function getStats() {
     let triangles = 0, meshes = 0;
@@ -1372,6 +1413,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   }
   function dispose() {
     if (disposed) return; disposed = true; alive = false; graphicsAvailable = false;
+    scene.remove(presence.root); presence.dispose();
     canvas.removeEventListener?.('webglcontextlost', onContextLost);
     canvas.removeEventListener?.('webglcontextrestored', onContextRestored);
     world.remove(shadowWorld.root);shadowWorld.dispose();
@@ -1387,7 +1429,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     // including the one not currently attached to the cylinder.
     materials.add(fireRed); materials.add(fireClear);
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
-    hotelWeather.dispose(); mirror.getRenderTarget().dispose(); hotelWindowGlass.getRenderTarget().dispose(); environmentTarget.dispose(); renderer.dispose();
+    hotelWeather.dispose(); mirror.getRenderTarget().dispose(); hotelWindowGlass.getRenderTarget().dispose(); environmentTarget.dispose(); relief.dispose(); postFx.dispose(); renderer.dispose();
   }
   function onContextLost(event: Event) {
     event.preventDefault(); // Opt in to the browser's restoration protocol.
@@ -1404,6 +1446,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       const fresh = bakeEnvironment();
       environmentTarget.dispose(); environmentTarget = fresh; scene.environment = fresh.texture;
       renderer.info.autoReset = false;
+      postFx.release();
       for (const surface of reflectors) surface.getRenderTarget().dispose();
       setQuality(quality);
       input = { forward: 0, strafe: 0 }; observationActive = false; talking = false;
@@ -1438,7 +1481,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     getSpokenFrame:spokenWorld.snapshot,
     setInspectionRoster(members: InspectionMember[] | null) { inspectionRoster = members?.map(member => ({ ...member })) ?? null; updateInspectionRoster(); },
     setTalking(next: boolean) { talking = !!next; },
+    capturePhoto,
+    setPresence(next: PublicPresence | null) { presence.set(phase === 'inspect' ? next : null); },
     setQuality,
+    /** 0 = direct rendering. Comfort setting only: every clue is authored to be readable without it. */
+    setPostEffects(intensity: number) { postFx.set({ intensity }); },
     setCameraPreferences(next: {fov?:number;invertY?:boolean;reduceMotion?:boolean}) {
       if(Number.isFinite(next.fov)) {
         const fov=THREE.MathUtils.clamp(next.fov!,50,95);

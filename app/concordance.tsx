@@ -3,6 +3,8 @@
 import {useEffect, useRef, useState} from "react";
 import type {ConcordanceScene} from "@/src/game/concordance-scene";
 import type {EpilogueId} from "@/src/game/mission-records";
+import type {WalkPose} from "@/src/game/concordance-scene";
+import {WITNESS_LINES} from "@/src/game/narration";
 
 const durationMs = 18_000;
 type Film = {title: string; shots: readonly {title: string; caption: string}[]};
@@ -50,6 +52,59 @@ const witness: Film = {title: "Dernier témoin", shots: [
 ]};
 const films: Record<EpilogueId, Film> = {concordance, dossier, witness};
 
+const WALK_KEYS: Record<string, [number, number]> = {KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
+/** Z14 — the same final hall, walked instead of watched. Buttons give every place without a stick or a mouse. */
+function HallWalk({renderer, onLeave}: {renderer: React.RefObject<ConcordanceScene | null>; onLeave: () => void}) {
+  const eye = useRef<WalkPose>({x: 0, z: 2.6, yaw: 0, pitch: -.12});
+  const held = useRef(new Set<string>());
+  const goal = useRef<WalkPose | null>(null);
+  const drag = useRef<{id: number; x: number; y: number} | null>(null);
+  const [seen, setSeen] = useState(-1);
+  const [heard, setHeard] = useState<number[]>([]);
+  const tools = useRef<typeof import("@/src/game/epilogue-scenes") | null>(null);
+  const place = useRef(-1);
+  useEffect(() => {
+    let frame = 0, last = performance.now(), alive = true;
+    void import("@/src/game/epilogue-scenes").then(m => { tools.current = m; });
+    const stop = () => { held.current.clear(); drag.current = null; };
+    const tick = (now: number) => {
+      if (!alive) return;
+      const dt = Math.min(.05, Math.max(0, (now - last) / 1000)), e = eye.current, m = tools.current; last = now;
+      if (m && !document.hidden) {
+        if (goal.current) {
+          const g = goal.current, k = 1 - Math.exp(-dt * 4), turn = Math.atan2(Math.sin(g.yaw - e.yaw), Math.cos(g.yaw - e.yaw));
+          // Turning around the table, never through it.
+          const from = Math.atan2(e.z, e.x), arc = Math.atan2(Math.sin(Math.atan2(g.z, g.x) - from), Math.cos(Math.atan2(g.z, g.x) - from)), angle = from + arc * k, radius = Math.hypot(e.x, e.z) + (Math.hypot(g.x, g.z) - Math.hypot(e.x, e.z)) * k;
+          e.x = Math.cos(angle) * radius; e.z = Math.sin(angle) * radius; e.yaw += turn * k; e.pitch += (g.pitch - e.pitch) * k;
+          if (Math.abs(turn) < .01 && Math.abs(arc) < .01) goal.current = null;
+        }
+        let side = 0, ahead = 0; for (const code of held.current) { side += WALK_KEYS[code]?.[0] ?? 0; ahead += WALK_KEYS[code]?.[1] ?? 0; }
+        if (side || ahead) {
+          goal.current = null; const n = 1.35 * dt / Math.hypot(side, ahead);
+          Object.assign(e, m.clampWalk(e.x + (-Math.sin(e.yaw) * ahead + Math.cos(e.yaw) * side) * n, e.z + (-Math.cos(e.yaw) * ahead - Math.sin(e.yaw) * side) * n));
+        }
+        const now = renderer.current?.walk?.(e) ?? -1;
+        setSeen(now); if (now >= 0) setHeard(old => old.includes(now) ? old : [...old, now]);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    window.addEventListener("blur", stop); document.addEventListener("visibilitychange", stop);
+    return () => { alive = false; cancelAnimationFrame(frame); window.removeEventListener("blur", stop); document.removeEventListener("visibilitychange", stop); };
+  }, [renderer]);
+  const visit = (step: number) => { if (!tools.current) return; place.current = ((place.current < 0 ? (step > 0 ? -1 : 0) : place.current) + step + 9) % 9; goal.current = tools.current.facingWitness(place.current); };
+  return <div className="hall-walk" data-seen={seen} data-heard={heard.length}>
+    <div className="hall-surface" tabIndex={0} role="application" aria-label="Salle des neuf témoins. Flèches ou ZQSD pour marcher, glisser pour regarder."
+      onKeyDown={e => { if (WALK_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); held.current.add(e.code); } }}
+      onKeyUp={e => held.current.delete(e.code)} onBlur={() => held.current.clear()}
+      onPointerDown={e => { if (e.button) return; e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = {id: e.pointerId, x: e.clientX, y: e.clientY}; }}
+      onPointerMove={e => { const d = drag.current; if (!d || d.id !== e.pointerId) return; goal.current = null; eye.current.yaw += (e.clientX - d.x) * .005; eye.current.pitch = Math.max(-1, Math.min(.7, eye.current.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; }}
+      onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}/>
+    <p role="status" aria-live="polite">{seen >= 0 ? WITNESS_LINES[seen] : heard.length === 9 ? "Les neuf dépositions sont lues. Elles ne se contredisent plus." : `Approchez-vous d’une lampe. Dépositions lues : ${heard.length}/9.`}</p>
+    <div className="concordance-controls"><button type="button" className="outline-button" onClick={() => visit(-1)}>Témoin précédent</button><button type="button" className="outline-button" onClick={() => visit(1)}>Témoin suivant</button><button type="button" className="outline-button" onClick={onLeave}>Revenir aux plans</button></div>
+  </div>;
+}
+
 export function Concordance({film = "concordance", team = [], reduceMotion, onClose}: {film?: EpilogueId; team?: string[]; reduceMotion: boolean; onClose: () => void}) {
   const {title, shots} = films[film];
   // The room is built once per opening, with the names known at that moment.
@@ -59,6 +114,7 @@ export function Concordance({film = "concordance", team = [], reduceMotion, onCl
   const position = useRef(reduceMotion ? 1 / 6 : 0);
   const [shot, setShot] = useState(0);
   const [playing, setPlaying] = useState(!reduceMotion);
+  const [walking, setWalking] = useState(false);
   const [view, setView] = useState<"loading" | "scene" | "text">("loading");
 
   useEffect(() => {
@@ -122,7 +178,7 @@ export function Concordance({film = "concordance", team = [], reduceMotion, onCl
   }, []);
 
   useEffect(() => {
-    if (!playing || view !== "scene") return;
+    if (!playing || walking || view !== "scene") return;
     let frame = 0;
     let previous: number | undefined;
     const tick = (now: number) => {
@@ -137,7 +193,7 @@ export function Concordance({film = "concordance", team = [], reduceMotion, onCl
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, view, shots]);
+  }, [playing, walking, view, shots]);
 
   function selectShot(index: number) {
     setPlaying(false);
@@ -157,19 +213,21 @@ export function Concordance({film = "concordance", team = [], reduceMotion, onCl
     <figure className="concordance-film" data-film={film} data-view={view} data-playing={playing && view === "scene"}>
       <canvas ref={canvas} aria-hidden="true" hidden={view === "text"} />
       {view === "text" && <p className="fine-print" role="status">La salle 3D est indisponible. Parcourez les trois descriptions avec les boutons de parcours.</p>}
-      <figcaption aria-live={playing ? "off" : "polite"} aria-atomic="true">
+      {walking && view === "scene" && <HallWalk renderer={renderer} onLeave={() => { setWalking(false); selectShot(shot); }}/>}
+      {!(walking && view === "scene") && <figcaption aria-live={playing ? "off" : "polite"} aria-atomic="true">
         <span className="eyebrow">PLAN {shot + 1} / {shots.length}</span>
         <h3>{shots[shot].title}</h3>
         <p>{shots[shot].caption}</p>
-      </figcaption>
+      </figcaption>}
     </figure>
-    <div className="concordance-controls">
+    {film === "dossier" && view === "scene" && !walking && <button type="button" className="outline-button wide concordance-open" data-walk onClick={() => { setPlaying(false); setWalking(true); }}>Marcher dans la salle</button>}
+    {!(walking && view === "scene") && <div className="concordance-controls">
       <button type="button" className="outline-button" disabled={shot === 0} onClick={() => selectShot(shot - 1)}>Plan précédent</button>
       <button type="button" className="outline-button" disabled={shot === shots.length - 1} onClick={() => selectShot(shot + 1)}>Plan suivant</button>
       {view === "scene" && <button type="button" className="outline-button" onClick={togglePlayback}>
         {playing ? "Pause" : position.current >= 1 ? "Revoir la séquence" : "Lecture animée"}
       </button>}
-    </div>
+    </div>}
     <button type="button" className="solid-button wide" onClick={onClose}>Retour au bilan</button>
   </>;
 }

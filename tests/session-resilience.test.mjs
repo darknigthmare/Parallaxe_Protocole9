@@ -9,7 +9,7 @@ import {stripTypeScriptTypes} from 'node:module';
 // Exercise the real domain sources without a renderer, network or extra dependency.
 const temp=await mkdtemp(join(tmpdir(),'parallaxe-resilience-'));
 try {
-  for(const name of ['levels','catalog','rules','session']){
+  for(const name of ['levels','catalog','rules','presence','session']){
     const source=await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8');
     const output=stripTypeScriptTypes(source).replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");
     await writeFile(join(temp,`${name}.mjs`),output);

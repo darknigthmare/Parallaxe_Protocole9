@@ -1,4 +1,5 @@
-import { createRun, advanceRun, evaluateRun, getPersonalView,migrateRun, type Difficulty, type Run } from './rules';
+import { createRun, advanceRun, evaluateRun, getPersonalView,migrateRun,readRules, type Difficulty, type Run, type RunRules } from './rules';
+import {presenceFor,advancePresence,publicPresence,type PresenceState} from './presence';
 import {isLevelId,type LevelId,type GameMode} from './levels';
 
 export const PRESENCE_TIMEOUT=45_000;
@@ -11,10 +12,14 @@ const PROP_WAIT:Record<PropTarget,number>={bell:8000,vase:4000,'witness-door':80
 export const SIGNAL_TTL=60_000;
 export type RadioSignal={id:string;from:string;to:string;fromEpoch:string;toEpoch:string;at:number;description?:{type:'offer'|'answer';sdp:string};candidate?:{candidate:string;sdpMid:string|null;sdpMLineIndex:number|null;usernameFragment?:string|null}|null;reset?:boolean};
 export type Pose={x:number;y:number;z:number;yaw:number;pitch:number};
-export type Player={namedVoiceConsent?:boolean;id:string;name:string;slot:number;tokenHash:string;lastSeen:number;left:boolean;vote:boolean|null;pose:Pose;radioEnabled:boolean;radioEpoch:string;talking:boolean;radioTalkAt:number};
+/** C15 — a downscaled frame of the player's own view. Never readable by others before the verdict. */
+export type ProofPhoto={data:string;landmark:string;at:number;loop:number};
+export const PHOTO_LIMIT=11_800;
+export const OUTFITS=6;
+export type Player={photo?:ProofPhoto|null;channel?:'team'|'near';outfit?:number;namedVoiceConsent?:boolean;id:string;name:string;slot:number;tokenHash:string;lastSeen:number;left:boolean;vote:boolean|null;pose:Pose;radioEnabled:boolean;radioEpoch:string;talking:boolean;radioTalkAt:number};
 export type RoomMessage={id:string;senderId:string;name:string;text:string;at:number};
 export type RoomPing={id:string;name:string;target:string;at:number};
-export type Room={code:string;hostId:string;started:boolean;run:Run;players:Player[];messages:RoomMessage[];pings:RoomPing[];createdAt:number;revision:number;decisionEpoch:number;decisionPaused:boolean;signals:RadioSignal[];propEvents?:PropEvent[]};
+export type Room={presence?:PresenceState|null;code:string;hostId:string;started:boolean;run:Run;players:Player[];messages:RoomMessage[];pings:RoomPing[];createdAt:number;revision:number;decisionEpoch:number;decisionPaused:boolean;signals:RadioSignal[];propEvents?:PropEvent[]};
 export type DecisionRejection={code:'INVALID_DECISION_CONTEXT'|'STALE_DECISION_CONTEXT';message:string};
 
 export class SessionError extends Error {
@@ -72,9 +77,10 @@ export function makePlayer(id:string,name:string,tokenHash:string,slot:number,no
   if(namedVoiceConsent===true&&!/^[A-Za-z0-9 _-]{1,24}$/.test(name))throw new SessionError("Pour l’épellation locale, utilisez un indicatif de 1 à 24 lettres A–Z, chiffres, espaces ou tirets.");
   return {id,name,tokenHash,slot,namedVoiceConsent:namedVoiceConsent===true,lastSeen:now,left:false,vote:null,pose:{x:(slot-1.5)*0.65,y:1.65,z:9,yaw:0,pitch:0},radioEnabled:false,radioEpoch:'',talking:false,radioTalkAt:0};
 }
-export function createRoom(code:string,host:Player,difficulty:Difficulty,seed:string,now:number,options:{mode?:GameMode;levelId?:LevelId}={}):Room {
+export function createRoom(code:string,host:Player,difficulty:Difficulty,seed:string,now:number,options:{mode?:GameMode;levelId?:LevelId;rules?:RunRules}={}):Room {
   return {code,hostId:host.id,started:false,run:createRun({seed,difficulty,players:2,...options}),players:[host],messages:[],pings:[],createdAt:now,revision:0,decisionEpoch:0,decisionPaused:false,signals:[]};
 }
+export {readRules};
 export function upgradeRoom(room:Room):Room {
   return {...room,propEvents:Array.isArray(room.propEvents)?room.propEvents.filter(e=>e&&Object.hasOwn(PROP_ANCHORS,e.target)&&typeof e.id==='string'&&Number.isFinite(e.at)&&Number.isSafeInteger(e.sequence)&&e.sequence>0&&Number.isFinite(e.x)&&Number.isFinite(e.z)).slice(-Object.keys(PROP_ANCHORS).length):[],decisionEpoch:Number.isSafeInteger(room.decisionEpoch)&&room.decisionEpoch>=0?room.decisionEpoch:0,decisionPaused:room.decisionPaused===true,run:{...(migrateRun(room.run)??createRun({seed:`recovered:${room.createdAt}`,mode:'single'})),namedVoiceAllowed:room.players.filter(p=>!p.left).length>=2&&room.players.filter(p=>!p.left).every(p=>p.namedVoiceConsent===true)},signals:Array.isArray(room.signals)?room.signals:[],players:room.players.map(p=>({...p,namedVoiceConsent:p.namedVoiceConsent===true,radioEnabled:p.radioEnabled===true,radioEpoch:typeof p.radioEpoch==='string'?p.radioEpoch:'',talking:p.talking===true,radioTalkAt:p.radioTalkAt??0}))};
 }
@@ -110,6 +116,18 @@ function scheduleProp(room:Room,actor:Player,target:PropTarget,id:string,now:num
   if((existing?.sequence??0)>=1_000_000)throw new SessionError('Limite de gestes atteinte pour ce passage.',429);
   const sequence=(existing?.sequence??0)+1;
   room.propEvents=[...(room.propEvents??[]).filter(e=>e.target!==target),{id,target,at:now+650,sequence,actorId:actor.id,x:actor.pose.x,z:actor.pose.z}];
+}
+function movePresence(room:Room,now:number):void {
+  if(!room.presence)return;
+  const present=room.players.filter(p=>!p.left),active=activePlayers(room,now);
+  if(!room.started||room.run.phase!=='inspect'){room.presence=null;return;}
+  const before=room.presence.contact;
+  room.presence=advancePresence(room.presence,now,active.map(p=>p.pose),active.length>=2&&active.length===present.length);
+  if(!room.presence.contact||before)return;
+  // Safe way out: no error, no lost validation. Only positions and pending votes are reset.
+  room.decisionEpoch++;
+  room.players.forEach(p=>{p.vote=null;p.pose={x:(p.slot-1.5)*0.65,y:1.65,z:9,yaw:0,pitch:0};});
+  room.messages=[...room.messages,{id:crypto.randomUUID(),senderId:'control',name:'CONTRÔLE',text:'Contact avec la présence. Retour à l’entrée, diagnostics en attente effacés. Aucune erreur comptée ; le passage continue.',at:now}].slice(-40);
 }
 export function joinRoom(room:Room,player:Player):Room {
   if(room.started)throw new SessionError('Cette inspection a déjà commencé. Rejoignez une nouvelle équipe.',409);
@@ -175,8 +193,8 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
     const active=activePlayers(next,now).sort((a,b)=>a.slot-b.slot);
     if(active.length<2)throw new SessionError('Deux inspecteurs présents sont nécessaires. Le mode solo reste disponible.',409);
     next.players=active.map((p,slot)=>({...p,slot,vote:null}));
-    next.run=createRun({seed:`${next.run.seed}:start:${now}`,difficulty:next.run.difficulty,players:active.length,namedVoiceAllowed:active.every(p=>p.namedVoiceConsent===true),mode:next.run.mode,levelId:next.run.levelId});
-    next.started=true;next.propEvents=[];
+    next.run=createRun({seed:`${next.run.seed}:start:${now}`,difficulty:next.run.difficulty,players:active.length,namedVoiceAllowed:active.every(p=>p.namedVoiceConsent===true),mode:next.run.mode,levelId:next.run.levelId,rules:next.run.rules});
+    next.started=true;next.propEvents=[];next.presence=null;next.players.forEach(p=>p.photo=null);
     next.decisionEpoch++;
     next.decisionPaused=false;
     next.pings=[];
@@ -189,6 +207,8 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
       const remaining=next.players.filter(p=>!p.left).sort((a,b)=>a.slot-b.slot);
       next.run=advanceRun({...next.run,players:remaining.length,namedVoiceAllowed:remaining.every(p=>p.namedVoiceConsent===true)});next.propEvents=[];
       next.run.observerSlots=next.run.observerSlots.map(index=>remaining[index].slot);
+      if(next.run.second)next.run.second.observerSlots=next.run.second.observerSlots.map(index=>remaining[index].slot);
+      next.presence=presenceFor(next.run,now);next.players.forEach(p=>p.photo=null);
       next.players.forEach(p=>p.vote=null);
       next.decisionEpoch++;
       next.decisionPaused=false;
@@ -220,12 +240,26 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
     if(actor.namedVoiceConsent!==true)return next;
     actor.namedVoiceConsent=false;next.run.namedVoiceAllowed=false;
     if(next.started&&['reference','inspect'].includes(next.run.phase)){
-      next.run={...next.run,phase:'reference',loop:next.run.loop+1,currentAnomalyId:null,observerSlots:[],lastResult:null};
-      next.decisionEpoch++;next.propEvents=[];next.pings=[];next.players.forEach(p=>p.vote=null);
+      next.run={...next.run,phase:'reference',loop:next.run.loop+1,currentAnomalyId:null,observerSlots:[],...(next.run.second?{second:null}:{}),lastResult:null};
+      next.presence=null;next.decisionEpoch++;next.propEvents=[];next.pings=[];next.players.forEach(p=>p.vote=null);
       next.messages.push({id:crypto.randomUUID(),senderId:'control',name:'CONTRÔLE',text:'Autorisation d’épellation retirée. Retour à la référence sans pénalité ; aucune indication sur le cas précédent.',at:now});next.messages=next.messages.slice(-40);
     }
   }else if(action==='pose'){
     actor.pose=cleanPose(payload.pose);
+  }else if(action==='photo'){
+    if(!next.run.rules?.photos)throw new SessionError('Cette équipe n’a pas choisi la photo de preuve.',409);
+    // The verdict must already be public: sharing pixels earlier would replace the conversation.
+    if(!['reveal','won','lost'].includes(next.run.phase)||payload.loop!==next.run.loop)throw new SessionError('La photo se partage après le verdict du même passage.',409);
+    if(typeof payload.data!=='string'||payload.data.length>PHOTO_LIMIT||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(payload.data))throw new SessionError('Photo invalide.');
+    if(typeof payload.landmark!=='string'||!Number.isFinite(payload.at))throw new SessionError('Repère de la photo invalide.');
+    actor.photo={data:payload.data,landmark:payload.landmark.replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,80)||'Sans repère',at:Math.min(now,payload.at as number),loop:next.run.loop};
+  }else if(action==='channel'){
+    if(!next.run.rules?.channels)throw new SessionError('Cette équipe utilise un seul canal.',409);
+    if(payload.channel!=='team'&&payload.channel!=='near')throw new SessionError('Canal inconnu.');
+    actor.channel=payload.channel;
+  }else if(action==='outfit'){
+    if(!Number.isInteger(payload.outfit)||(payload.outfit as number)<0||(payload.outfit as number)>=OUTFITS)throw new SessionError('Tenue inconnue.');
+    actor.outfit=payload.outfit as number;
   }else if(action==='chat'){
     const text=typeof payload.message==='string'?payload.message.replace(/[\u0000-\u001f]/g,'').trim().slice(0,240):'';
     if(!text)throw new SessionError('Le message est vide.');
@@ -275,6 +309,11 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
       if(next.run.currentAnomalyId&&next.run.observerSlots.length===0&&remaining.length)next.run.observerSlots=[remaining[0].slot];
       // If two original witnesses remain as the final pair, keep one baseline view.
       if(remaining.length>=2&&next.run.observerSlots.length>=remaining.length)next.run.observerSlots=next.run.observerSlots.slice(0,remaining.length-1);
+      if(next.run.second){
+        const free=remaining.filter(p=>!next.run.observerSlots.includes(p.slot));
+        // The second clue moves to a witness of its own, or disappears: the first one still decides the verdict.
+        if(!next.run.second.observerSlots.some(slot=>free.some(p=>p.slot===slot)))next.run.second=free.length?{...next.run.second,observerSlots:[free[0].slot]}:null;
+      }
       next.players.forEach(p=>p.vote=null);
       next.messages.push({id:crypto.randomUUID(),senderId:'control',name:'CONTRÔLE',text:'Un inspecteur a quitté l’équipe. Vérifiez de nouveau vos perceptions avant de voter.',at:now});
       next.messages=next.messages.slice(-40);
@@ -282,12 +321,13 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
   }else{
     throw new SessionError('Action inconnue.');
   }
+  movePresence(next,now);
   evaluateConsensus(next,now);
   return next;
 }
 
 /** Only this projection may cross the network: no seed, answer, peer effect or token. */
-export function projectRoom(room:Room,playerId:string,now:number){
+export function projectRoom(room:Room,playerId:string,now:number,options:{photos?:boolean}={}){
   room=upgradeRoom(room);
   const self=room.players.find(p=>p.id===playerId&&!p.left);
   if(!self)throw new SessionError('Inspecteur introuvable.',401);
@@ -301,12 +341,15 @@ export function projectRoom(room:Room,playerId:string,now:number){
     difficulty:room.run.difficulty,correctTotal:room.run.correctTotal,
     mode:room.run.mode,levelId:room.run.levelId,stage:room.run.stage,stageProgress:room.run.stageProgress,schemaVersion:2,
     paused,
-    players:room.players.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,namedVoiceConsent:p.namedVoiceConsent===true,slot:p.slot,connected:now-p.lastSeen<PRESENCE_TIMEOUT,vote:paused&&phase==='inspect'?null:p.vote,pose:p.pose,radioEnabled:p.radioEnabled,radioEpoch:p.radioEpoch,talking:p.radioEnabled&&p.talking&&now-p.lastSeen<PRESENCE_TIMEOUT&&p.radioTalkAt<=now&&now-p.radioTalkAt<10_000})),
+    rules:room.run.rules??{},
+    presence:room.started&&phase==='inspect'?publicPresence(room.presence,active.map(p=>p.pose)):null,
+    ...(options.photos&&last&&room.run.rules?.photos?{photos:room.players.filter(p=>!p.left&&p.photo?.loop===room.run.loop).map(p=>({playerId:p.id,name:p.name,landmark:p.photo!.landmark,at:p.photo!.at,data:p.photo!.data}))}:{}),
+    players:room.players.filter(p=>!p.left).map(p=>({channel:p.channel==='near'?'near' as const:'team' as const,outfit:p.outfit??0,hasPhoto:!!last&&p.photo?.loop===room.run.loop,id:p.id,name:p.name,namedVoiceConsent:p.namedVoiceConsent===true,slot:p.slot,connected:now-p.lastSeen<PRESENCE_TIMEOUT,vote:paused&&phase==='inspect'?null:p.vote,pose:p.pose,radioEnabled:p.radioEnabled,radioEpoch:p.radioEpoch,talking:p.radioEnabled&&p.talking&&now-p.lastSeen<PRESENCE_TIMEOUT&&p.radioTalkAt<=now&&now-p.radioTalkAt<10_000})),
     view:room.started?getPersonalView(room.run,self.slot):{effects:[],variant:0,phase:'lobby' as const,loop:0,relayCode:'3142',levelId:room.run.levelId,arrowDirection:'left' as const,syncTime:'03:09'},
     radioInbox:currentRadioSignals(room,now).filter(s=>s.to===self.id),
     messages:room.messages,
     pings:room.pings.filter(p=>now-p.at<15_000),
-    reveal:last?{correct:last.correct,hasAnomaly:last.hasAnomaly,title:last.title,description:last.description,anomalyId:last.anomalyId,observerNames:room.players.filter(p=>last.observerSlots.includes(p.slot)).map(p=>p.name)}:null,
+    reveal:last?{second:last.second?{title:last.second.title,description:last.second.description,anomalyId:last.second.anomalyId,observerNames:room.players.filter(p=>last.second!.observerSlots.includes(p.slot)).map(p=>p.name)}:null,correct:last.correct,hasAnomaly:last.hasAnomaly,title:last.title,description:last.description,anomalyId:last.anomalyId,observerNames:room.players.filter(p=>last.observerSlots.includes(p.slot)).map(p=>p.name)}:null,
     propEvents:room.started&&['hotel','observatory'].includes(room.run.levelId)&&['reference','inspect'].includes(phase)?(room.propEvents??[]).filter(e=>(e.target==='observatory-shutters')===(room.run.levelId==='observatory')).map(e=>({id:e.id,target:e.target,at:e.at,sequence:e.sequence,actorId:e.actorId,x:e.x,z:e.z})):[],
     serverTime:now,
   };

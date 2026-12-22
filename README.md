@@ -1,3 +1,11 @@
+## Règles d’équipe, image et confort — 22 décembre 2026
+
+À la création d’une équipe ou d’un entraînement, ouvrez **Règles supplémentaires** : double altération, présence active, photo de preuve et canal de proximité. Tout est éteint par défaut.
+
+Aussi dans ce lot : relief et effets d’image réglables, six tenues, douze fragments, dossiers de mission, musique d’accueil et de fin, voix écrite du lieu, salle finale parcourable, interface jusqu’à 140 %, contraste élevé et manette remappable. Touche **C** : photo.
+
+Catalogue : 119/120. Détails et limites : [QA bible](docs/QA_BIBLE_20261222.md).
+
 ## Météo, mer, dépôt d’archives et trois fins — 22 décembre 2026
 
 L’observatoire donne désormais sur une mer animée, sous de vrais nuages, avec brume ou averses. Il pleut dans la cour de Saint-Clair. Un sixième lieu, le **dépôt d’archives**, s’ouvre en **Lieu au choix**. La météo est la même pour toute l’équipe et n’est jamais une anomalie. Le bilan de campagne ouvre jusqu’à trois fins : **Concordance**, **Dossier 09** et **Dernier témoin** ; leurs conditions sont affichées dans les Archives.

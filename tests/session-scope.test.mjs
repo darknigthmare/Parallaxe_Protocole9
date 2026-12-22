@@ -61,10 +61,11 @@ export function harness(fetch){
   const setTouchStick=()=>{};
   const gameplayPad={current:new GameplayPadGate()},performanceCapture={current:{pause(){}}};
   const keys={current:new Set()},document={exitPointerLock(){}},sessionStorage={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)};
+  const preferencesRef={current:{padBindings:{talk:4}}};
   const useCallback=fn=>fn,useEffect=fn=>{cleanups.push(fn());};
   const setInterval=fn=>{const id=++timer;intervals.set(id,fn);return id;},clearInterval=id=>intervals.delete(id);
   const setTimeout=fn=>{const id=++timer;timeouts.set(id,fn);return id;},clearTimeout=id=>timeouts.delete(id);
-  const seed='',difficulty='standard',mission={mode:'campaign',levelId:'hotel'},savedRun=null,name='Inspecteur',joinCode='ABCDEF';
+  const seed='',difficulty='standard',mission={mode:'campaign',levelId:'hotel'},teamRules={},savedRun=null,name='Inspecteur',joinCode='ABCDEF';
   ${transport}
   function render(snapshot=state.online){
     // Each call models one render: its callbacks retain that render's values.

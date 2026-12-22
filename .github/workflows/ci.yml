@@ -97,6 +97,10 @@ jobs:
           python3 scripts/validate-records-workbook.py
           python3 scripts/validate-collectibles-workbook.py
           python3 scripts/validate-navigation-workbook.py
+      - name: Vérifier les règles d’équipe, l’image et le confort
+        run: |
+          npm run test:modes
+          npm run test:comfort
       - name: Vérifier la radio et les autorisations
         run: npm run test:radio
       - name: Vérifier l’annulation des actions de l’interface radio
@@ -120,6 +124,8 @@ jobs:
         run: npm run test:browser-runtime
       - name: Parcourir les six lieux, conserver les consignes et lire les débriefs
         run: npm run test:browser-records
+      - name: Jouer les règles d’équipe à deux navigateurs et parcourir la salle finale
+        run: npm run test:browser-modes
       - name: Construire les ZIP PC et sources de cette révision
         run: npm run package:release
       - name: Vérifier et lancer le paquet PC depuis son ZIP extrait
@@ -153,5 +159,13 @@ jobs:
         with:
           name: parallaxe-menus-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: outputs/browser-menus/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Conserver les captures des règles d’équipe, y compris en échec
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parallaxe-modes-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: outputs/browser-modes/
           if-no-files-found: warn
           retention-days: 14

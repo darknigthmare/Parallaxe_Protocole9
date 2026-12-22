@@ -1,9 +1,9 @@
 {
   "schema": "parallaxe-current-delivery-v1",
   "updated": "2026-12-22",
-  "base_commit": "e5d09006fbb74d83b8e3604ec11237c4bcc451b0",
+  "base_commit": "685864cbaefe5f053653c44ff08a3a1056da7bac",
   "workbook": "docs/PARALLAXE_Suivi_Concordance_2026-11-18.xlsx",
-  "workstream_csv": "docs/CHANTIERS_METEO_20261222.csv",
+  "workstream_csv": "docs/CHANTIERS_BIBLE_20261222.csv",
   "workstream_updates": [
     "docs/integration-workstreams-20261116.json",
     "docs/reprise-scenes-20261116.json",
@@ -12,15 +12,16 @@
     "docs/reprise-collecte-20261117.json",
     "docs/reprise-navigation-20261117.json",
     "docs/reprise-concordance-20261118.json",
-    "docs/reprise-meteo-20261222.json"
+    "docs/reprise-meteo-20261222.json",
+    "docs/reprise-bible-20261222.json"
   ],
   "historical_registry": "docs/parallaxe-open-work-20261101.json",
   "runtime_catalog": "docs/runtime-catalog.json",
   "original_concepts": "docs/anomalies-design.json",
-  "qa": "docs/QA_METEO_20261222.md",
+  "qa": "docs/QA_BIBLE_20261222.md",
   "runtime_count": 119,
   "tracked_keys": 600,
   "workstreams": 28,
   "verification": "Use the CI result and build-info.json of the exact delivered commit; this source manifest is not a deployment certificate.",
-  "workbook_note": "Le classeur date du 18 novembre : non régénéré pour le lot météo. Le CSV et le JSON du 22 décembre font foi."
+  "workbook_note": "Le classeur date du 18 novembre : non régénéré pour les lots météo et bible. Le CSV et le JSON « bible » du 22 décembre font foi."
 }

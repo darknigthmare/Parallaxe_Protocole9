@@ -2,7 +2,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type InspectorIdentity = { id: string; name: string; slot: number; color?: number };
+export type InspectorIdentity = { id: string; name: string; slot: number; color?: number; outfit?: number };
+/** H18 — cosmetic only. Badge number, height, silhouette and radio side never change with an outfit. */
+export const OUTFITS: readonly { name: string; cloth: number | null; trim: number; band: number | null }[] = [
+  { name: 'Service', cloth: null, trim: 0x98bbb1, band: null },
+  { name: 'Relève de nuit', cloth: 0x2f3f58, trim: 0xa9b8cc, band: 0xa9b8cc },
+  { name: 'Terminus', cloth: 0x7a5a2c, trim: 0xe0c27a, band: 0xe0c27a },
+  { name: 'Aile blanche', cloth: 0x7f9490, trim: 0xe3eae2, band: 0x3f7f78 },
+  { name: 'Observatoire', cloth: 0x4c4a6e, trim: 0xc6b9e0, band: 0xc6b9e0 },
+  { name: 'Archives', cloth: 0x5c4a38, trim: 0xb7a889, band: 0x8c3f34 },
+];
 export type InspectorAnimation = {
   time: number; speed: number; talking?: boolean; pitch?: number; independent?: boolean; mannequin?: boolean; radioSignal?: boolean;
   badgeMissing?: boolean; badgeCode?: string; heightOffset?: boolean; handsSwap?: boolean;
@@ -20,11 +29,12 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
   const textures: THREE.Texture[] = [];
   let disposed = false;
   function material(config: THREE.MeshStandardMaterialParameters) { const m = new THREE.MeshStandardMaterial(config); ownedMaterials.push(m); return m; }
-  const color = identity.color ?? INSPECTOR_COLORS[Math.abs(identity.slot || 0) % 4];
+  const outfit = OUTFITS[identity.outfit ?? 0] ?? OUTFITS[0];
+  const color = outfit.cloth ?? identity.color ?? INSPECTOR_COLORS[Math.abs(identity.slot || 0) % 4];
   const cloth = material({ color, roughness: .88 });
   const trouser = material({ color: 0x273536, roughness: .92 });
   const webbing = material({ color: 0x182323, roughness: .85 });
-  const trim = material({ color: 0x98bbb1, roughness: .43, metalness: .25 });
+  const trim = material({ color: outfit.trim, roughness: .43, metalness: .25 });
   const rubber = material({ color: 0x101617, roughness: .75 });
   const skin = material({ color: [0xcaa68a, 0xa57452, 0x825d48, 0xb78e75][Math.abs(identity.slot || 0) % 4], roughness: .77 });
   const faceInk = material({ color: 0x18201e, roughness: .8 });
@@ -35,17 +45,18 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
   const screenMaterial = material({ color: 0x9ccbad, emissive: 0x6eab86, emissiveIntensity: .45, roughness: .4 });
   const diodeMaterial = material({ color: 0x7bd19c, emissive: 0x56c281, emissiveIntensity: 1.4 });
   const originalColors = new Map<THREE.Material, THREE.Color>();
-  function part(geometry: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = root) {
-    const object = new THREE.Mesh(geometry, mat); object.castShadow = true; object.receiveShadow = true; parent.add(object); return object;
+  /** `far` keeps the same radius with fewer segments: under a pixel of difference beyond FAR_DETAIL. */
+  function part(geometry: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = root, far?: THREE.BufferGeometry) {
+    const object = new THREE.Mesh(geometry, mat); if (far) object.userData.far = far; object.castShadow = true; object.receiveShadow = true; parent.add(object); return object;
   }
   function rounded(w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, parent: THREE.Object3D = root, r = .02) {
-    const object = part(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 3, h / 3, d / 3)), mat, parent); object.position.set(x, y, z); return object;
+    const object = part(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 3, h / 3, d / 3)), mat, parent, new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 3, h / 3, d / 3))); object.position.set(x, y, z); return object;
   }
   function ball(r: number, x: number, y: number, z: number, mat: THREE.Material, parent: THREE.Object3D = root, segments = 32) {
-    const object = part(new THREE.SphereGeometry(r, segments, segments / 2), mat, parent); object.position.set(x, y, z); return object;
+    const object = part(new THREE.SphereGeometry(r, segments, segments / 2), mat, parent, new THREE.SphereGeometry(r, Math.max(8, Math.round(segments / 3)), Math.max(6, Math.round(segments / 5)))); object.position.set(x, y, z); return object;
   }
   function tube(radius: number, length: number, x: number, y: number, z: number, mat: THREE.Material, parent: THREE.Object3D = root, upper = radius) {
-    const object = part(new THREE.CylinderGeometry(upper, radius, length, 24, 3), mat, parent); object.position.set(x, y, z); return object;
+    const object = part(new THREE.CylinderGeometry(upper, radius, length, 24, 3), mat, parent, new THREE.CylinderGeometry(upper, radius, length, 10, 1)); object.position.set(x, y, z); return object;
   }
   function textMap(lines: string[], background = '#16312d') {
     const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128;
@@ -96,7 +107,11 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     const pupil = ball(.0045, 0, 0, -.016, faceInk, eye, 16); pupil.scale.z = .35;
   }
   rounded(.053, .006, .009, 0, .02, -.113, faceInk, face, .002);
-  const helmet = part(new THREE.SphereGeometry(.145, 48, 24, 0, Math.PI * 2, 0, Math.PI * .56), cloth, head); helmet.position.set(0, .11, 0); helmet.scale.set(1.02, .85, 1.08);
+  const helmet = part(new THREE.SphereGeometry(.145, 48, 24, 0, Math.PI * 2, 0, Math.PI * .56), cloth, head, new THREE.SphereGeometry(.145, 18, 9, 0, Math.PI * 2, 0, Math.PI * .56)); helmet.position.set(0, .11, 0); helmet.scale.set(1.02, .85, 1.08);
+  if (outfit.band !== null) {
+    const strip = material({ color: outfit.band, roughness: .6 }), band = part(new THREE.TorusGeometry(.137, .009, 8, 48), strip, head, new THREE.TorusGeometry(.137, .009, 5, 18));
+    band.position.set(0, .145, 0); band.rotation.x = Math.PI / 2; band.scale.set(1.02, 1.08, 1); band.name = 'Bande de casque';
+  }
   rounded(.27, .025, .04, 0, .12, -.135, rubber, head, .009);
   const visor = rounded(.243, .10, .035, 0, .087, -.14, visorMaterial, head, .025);
   for (const x of [-.10, .10]) rounded(.025, .035, .025, x, .202, -.07, trim, head, .004);
@@ -176,11 +191,19 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
       const items = batches.get(m.material) || []; items.push(m); batches.set(m.material, items);
     }
     for (const [mat, pieces] of batches) if (pieces.length > 1) {
-      const copies = pieces.map(piece => { piece.updateMatrix(); let geo = piece.geometry.clone(); if (geo.index) { const expanded = geo.toNonIndexed(); geo.dispose(); geo = expanded; } return geo.applyMatrix4(piece.matrix); });
-      const merged = mergeGeometries(copies); copies.forEach(geo => geo.dispose());
-      if (merged) { part(merged, mat, bone); pieces.forEach(piece => { bone.remove(piece); piece.geometry.dispose(); }); }
+      const merge = (far: boolean) => {
+        const copies = pieces.map(piece => { piece.updateMatrix(); let geo = (far && piece.userData.far || piece.geometry).clone() as THREE.BufferGeometry; if (geo.index) { const expanded = geo.toNonIndexed(); geo.dispose(); geo = expanded; } return geo.applyMatrix4(piece.matrix); });
+        const merged = mergeGeometries(copies); copies.forEach(geo => geo.dispose()); return merged;
+      };
+      const merged = merge(false), far = merge(true);
+      if (merged && far) { part(merged, mat, bone, far); pieces.forEach(piece => { bone.remove(piece); piece.geometry.dispose(); piece.userData.far?.dispose(); }); }
+      else { merged?.dispose(); far?.dispose(); }
     }
   }
+  const levels: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
+  root.traverse(object => { const m = object as THREE.Mesh; if (m.isMesh && m.userData.far) levels.push({ mesh: m, near: m.geometry, far: m.userData.far }); });
+  let farDetail = false;
+  function setFarDetail(next: boolean) { if (next === farDetail) return; farDetail = next; for (const l of levels) l.mesh.geometry = next ? l.far : l.near; }
   for (const mat of ownedMaterials) if ('color' in mat) originalColors.set(mat, (mat as THREE.MeshStandardMaterial).color.clone());
   // The main camera excludes layer 1; reflector cameras include it.
   if (options.local) head.traverse(object => { if ((object as THREE.Mesh).isMesh) object.layers.set(1); });
@@ -253,6 +276,7 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     if (disposed) return; disposed = true;
     const geometries = new Set<THREE.BufferGeometry>();
     root.traverse(object => { const m = object as THREE.Mesh; if (m.isMesh) geometries.add(m.geometry); });
+    for (const l of levels) { geometries.add(l.near); geometries.add(l.far); }
     geometries.forEach(geometry => geometry.dispose()); ownedMaterials.forEach(mat => mat.dispose()); textures.forEach(map => map.dispose());
   }
   animate({ time: 0, speed: 0 });
@@ -261,7 +285,7 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     // A nested planar render updates matrices; restore them before the main pass continues.
     badge.updateMatrixWorld(true);
   }
-  return { root, head, shoulders, elbows, hands, hips, knees, radio, badge, eyes, contactShadow, animate, setReflectionPass, dispose, identity: { ...identity } };
+  return { setFarDetail, isFarDetail: () => farDetail, root, head, shoulders, elbows, hands, hips, knees, radio, badge, eyes, contactShadow, animate, setReflectionPass, dispose, identity: { ...identity } };
 }
 
 export type InspectorModel = ReturnType<typeof createInspector>;
