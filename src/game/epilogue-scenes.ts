@@ -1,6 +1,8 @@
 /** Two short closing rooms. They read public results only: kept notes, or the names already shown to the team. */
 import * as THREE from 'three';
-import type {FilmRoom,WalkPose} from './concordance-scene';
+import type {CrewMember,FilmRoom,WalkPose} from './concordance-scene';
+import {createInspector} from './avatar';
+import {headingOf} from './inspector-anatomy';
 import {createCoast,createWeatherKit} from './weather-world';
 import {weatherFor} from './weather';
 
@@ -85,12 +87,34 @@ export function buildDossierRoom():FilmRoom{
       else if(shot===1)s.look([.10-.10*pan,2.05,.95-.10*pan],[0,.85,.03],46,aspect,1.75);
       else s.look([0,3.55+.45*pan,3.05+.35*pan],[0,.55,.25],82,aspect,1.7);
     }
+    // Teammates are the same inspectors as in the building. They glide to the last public position.
+    const crewed=new Map<string,{model:ReturnType<typeof createInspector>;outfit:number;at:WalkPose;talking:boolean}>();let clock=0,previous=-1;
+    const drop=(id:string)=>{const p=crewed.get(id);if(p){s.scene.remove(p.model.root);p.model.dispose();crewed.delete(id);}};
+    function crew(members:readonly CrewMember[]){
+      for(const id of [...crewed.keys()]){const m=members.find(m=>m.id===id);if(!m||m.outfit!==crewed.get(id)!.outfit)drop(id);}
+      for(const m of members.slice(0,3)){
+        let p=crewed.get(m.id);const at={...m.at,...clampWalk(m.at.x,m.at.z)};
+        if(!p){p={model:createInspector({id:m.id,name:m.name,slot:m.slot,outfit:m.outfit}),outfit:m.outfit,at,talking:m.talking};p.model.root.position.set(at.x,0,at.z);p.model.root.rotation.y=at.yaw;s.scene.add(p.model.root);crewed.set(m.id,p);}
+        p.at=at;p.talking=m.talking;
+      }
+    }
+    function moveCrew(eye:{x:number;z:number}){
+      const now=performance.now()/1000,dt=previous<0?0:Math.min(.1,Math.max(0,now-previous));previous=now;clock+=dt;
+      for(const p of crewed.values()){
+        // Around the table, never through it.
+        const o=p.model.root,from=Math.atan2(o.position.z,o.position.x),k=1-Math.exp(-dt*3.2),turn=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+        const arc=turn(Math.atan2(p.at.z,p.at.x)-from),r=Math.hypot(o.position.x,o.position.z),radius=r+(Math.hypot(p.at.x,p.at.z)-r)*k,angle=from+arc*k,x=Math.cos(angle)*radius,z=Math.sin(angle)*radius,dx=x-o.position.x,dz=z-o.position.z;
+        o.position.set(x,0,z);o.rotation.y+=turn(p.at.yaw-o.rotation.y)*k;
+        p.model.animate({time:clock,speed:dt>0?Math.min(3.65,Math.hypot(dx,dz)/dt):0,heading:headingOf(dx,dz,o.rotation.y),talking:p.talking,pitch:p.at.pitch});
+        o.visible=Math.hypot(x-eye.x,z-eye.z)>.45;
+      }
+    }
     function walk(e:WalkPose,aspect:number){
       const at=clampWalk(e.x,e.z),seen=witnessInView({...e,...at}),c=Math.cos(e.pitch);
-      witnesses.forEach((m,i)=>{m.emissiveIntensity=i===seen?3.1:2.3;});ring.forEach(l=>{l.intensity=9;});
+      witnesses.forEach((m,i)=>{m.emissiveIntensity=i===seen?3.1:2.3;});ring.forEach(l=>{l.intensity=9;});moveCrew(at);
       s.look([at.x,1.66,at.z],[at.x-Math.sin(e.yaw)*c,1.66+Math.sin(e.pitch),at.z-Math.cos(e.yaw)*c],62,aspect,1.3);return seen;
     }
-    pose(0,1);return {scene:s.scene,camera:s.camera,pose,walk,dispose:s.dispose,pages,witnesses};
+    pose(0,1);return {scene:s.scene,camera:s.camera,pose,walk,crew,dispose:()=>{[...crewed.keys()].forEach(drop);s.dispose();},pages,witnesses};
   }catch(error){s.dispose();throw error;}
 }
 

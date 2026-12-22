@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { ARM, EYE, LEG, RADIO_IN_HAND, bootGeometry, handGeometry, headGeometry, helmetGeometry, jacketGeometry, lidGeometry, limb, soleGeometry, strideRate, talkPose, visorGeometry, walkPose } from './inspector-anatomy';
+import { ARM, EYE, LEG, RADIO_IN_HAND, bootGeometry, handGeometry, headGeometry, helmetGeometry, jacketGeometry, lidGeometry, limb, pathOf, soleGeometry, strideRate, talkPose, visorGeometry, walkPose } from './inspector-anatomy';
 
 export type InspectorIdentity = { id: string; name: string; slot: number; color?: number; outfit?: number };
 /** H18 — cosmetic only. Badge number, height, silhouette and radio side never change with an outfit. */
@@ -15,7 +15,7 @@ export const OUTFITS: readonly { name: string; cloth: number | null; trim: numbe
   { name: 'Archives', cloth: 0x5c4a38, trim: 0xb7a889, band: 0x8c3f34 },
 ];
 export type InspectorAnimation = {
-  time: number; speed: number; /** Stride phase shared by a body and its own reflection. */ phase?: number; talking?: boolean; pitch?: number; independent?: boolean; mannequin?: boolean; radioSignal?: boolean;
+  time: number; speed: number; /** Direction of travel seen by the walker; 0 is ahead. */ heading?: number; /** Stride phase shared by a body and its own reflection. */ phase?: number; talking?: boolean; pitch?: number; independent?: boolean; mannequin?: boolean; radioSignal?: boolean;
   badgeMissing?: boolean; badgeCode?: string; heightOffset?: boolean; handsSwap?: boolean;
   visorTarget?: THREE.Vector3; noContact?: boolean; seated?: boolean;
 };
@@ -213,8 +213,9 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
   // The main camera excludes layer 1; reflector cameras include it.
   if (options.local) head.traverse(object => { if ((object as THREE.Mesh).isMesh) object.layers.set(1); });
   if (options.reflectionOnly) root.traverse(object => object.layers.set(1));
-  let priorMannequin = false, lastTime = NaN, pace = 0, stride = 0, hold = 0;
-  const mix = THREE.MathUtils.lerp, raised = [talkPose(-1), talkPose(1)], resting = new THREE.Quaternion();
+  let priorMannequin = false, lastTime = NaN, pace = 0, stride = 0, hold = 0, line = 0, voice = 0;
+  const unroll = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const mix = THREE.MathUtils.lerp, raised = [talkPose(-1), talkPose(1)], shown = [talkPose(-1, true), talkPose(1, true)], resting = new THREE.Quaternion();
   function animate(state: InspectorAnimation) {
     const mannequin = !!state.mannequin;
     if (mannequin !== priorMannequin) {
@@ -232,16 +233,19 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     const elapsed = state.time - lastTime, eased = elapsed > 0 && elapsed < .25; lastTime = state.time;
     const wanted = mannequin || state.seated ? 0 : Math.max(0, Number.isFinite(state.speed) ? state.speed : 0), usingRadio = !mannequin && (!!state.talking || !!state.radioSignal);
     pace = eased && !mannequin && !state.seated ? pace + (wanted - pace) * (1 - Math.exp(-elapsed * 10)) : wanted; if (pace < .02) pace = 0;
-    stride = state.phase ?? (eased ? stride + strideRate(pace) * elapsed : state.time * strideRate(pace));
+    const path = pathOf(state.heading), aim = pace > 0 ? path.line : 0; line = eased ? line + (aim - line) * (1 - Math.exp(-elapsed * 9)) : aim;
+    stride = state.phase ?? (eased ? stride + path.way * strideRate(pace) * elapsed : state.time * path.way * strideRate(pace));
     const near = usingRadio ? 1 : 0; hold = eased ? hold + THREE.MathUtils.clamp(near - hold, -elapsed * 5, elapsed * 5) : near;
-    const gait = walkPose(pace, stride), moving = THREE.MathUtils.clamp(pace / 1.1, 0, 1), calm = mannequin ? 0 : 1 - moving;
+    const gait = walkPose(pace, stride, line), moving = THREE.MathUtils.clamp(pace / 1.1, 0, 1), calm = mannequin ? 0 : 1 - moving;
     const breath = calm * Math.sin(state.time * 1.55) * .0035, sway = calm * Math.sin(state.time * .52 + identity.slot * 1.7);
     torso.position.set(0, 1.16 - gait.drop + breath, 0); head.position.set(0, 1.52 - gait.drop + breath * .8, 0);
-    const twist = (gait.legs[1].forward - gait.legs[0].forward) * .16;
-    torso.rotation.set(-moving * .035, twist, sway * .008);
+    const twist = (gait.legs[1].forward - gait.legs[0].forward) * .16 + gait.turn * .28;
+    torso.rotation.set(-moving * .035 * path.way * Math.cos(line), twist, sway * .008);
     for (let index = 0; index < 2; index++) {
       const side = index ? 1 : -1, leg = gait.legs[index], swing = gait.legs[1 - index].forward;
-      hips[index].position.y = LEG.hip - gait.drop; hips[index].rotation.set(leg.hip, 0, 0); knees[index].rotation.x = leg.knee; ankles[index].rotation.x = leg.ankle;
+      hips[index].position.set(side * .122 * Math.cos(gait.turn), LEG.hip - gait.drop, side * -.122 * Math.sin(gait.turn)); hips[index].rotation.set(leg.hip, gait.turn, leg.tilt, 'YZX'); knees[index].rotation.x = leg.knee;
+      // The sole stays level whatever the tilt of the leg.
+      ankles[index].quaternion.setFromAxisAngle(X, -leg.hip - leg.knee).multiply(unroll.setFromAxisAngle(Z, -leg.tilt)).multiply(unroll.setFromAxisAngle(X, leg.pitch));
       shoulders[index].position.set(side * ARM.x, ARM.y - gait.drop + breath * 1.3, side * -Math.sin(twist) * .258);
       shoulders[index].rotation.set(swing * 1.05 + sway * side * .012, 0, side * (.075 + calm * .01));
       elbows[index].rotation.x = mannequin ? .10 : .16 + moving * .16 + Math.max(0, swing) * .55 + THREE.MathUtils.clamp((pace - 2.3) / 1.35, 0, 1) * .75;
@@ -250,6 +254,9 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     head.rotation.set(mannequin ? 0 : (state.pitch || 0) * .4, state.independent ? Math.sin(state.time * .75) * .33 : 0, 0);
     // A blink is short, public and identical in every perception of that inspector.
     const blink = (state.time + identity.slot * 1.37) % 4.3; lids.morphTargetInfluences![0] = blink < .16 ? Math.sin(Math.PI * blink / .16) : 0;
+    // Syllables follow the public transmission state, never the content of a voice.
+    const speaks = state.talking && !mannequin ? 1 : 0; voice = eased ? voice + THREE.MathUtils.clamp(speaks - voice, -elapsed * 9, elapsed * 9) : speaks;
+    sculpt.morphTargetInfluences![0] = voice * Math.max(0, .42 + .38 * Math.sin(state.time * 19) + .30 * Math.sin(state.time * 7.3 + identity.slot));
     root.updateMatrixWorld(true);
     for (const eye of eyes) {
       if (state.visorTarget && !mannequin) {
@@ -264,7 +271,7 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     // The empty palm turns to the thigh; the talkie stays readable from the front.
     if (!mannequin) for (let index = 0; index < 2; index++) hands[index].rotation.y = (index ? 1 : -1) * (index === radioHand ? .80 : 1.15);
     if (hold > 0) {
-      const w = hold * hold * (3 - 2 * hold), side = radioHand ? 1 : -1, target = raised[radioHand];
+      const w = hold * hold * (3 - 2 * hold), side = radioHand ? 1 : -1, target = (state.radioSignal ? shown : raised)[radioHand];
       for (const [joint, wanted] of [[shoulders[radioHand], target.shoulder], [hands[radioHand], target.hand]] as const) { resting.copy(joint.quaternion); joint.quaternion.copy(w === 1 ? wanted : resting.slerp(wanted, w)); }
       elbows[radioHand].rotation.x = mix(elbows[radioHand].rotation.x, target.elbow, w);
       if (!mannequin && usingRadio) head.rotation.z = side * -.05 * w;
@@ -277,7 +284,7 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     }
     if (state.seated) {
       for (let index = 0; index < 2; index++) {
-        hips[index].rotation.x = Math.PI / 2; knees[index].rotation.x = -Math.PI / 2; ankles[index].rotation.x = 0;
+        hips[index].rotation.x = Math.PI / 2; knees[index].rotation.x = -Math.PI / 2; ankles[index].rotation.set(0, 0, 0);
         shoulders[index].rotation.set(.95, 0, index ? -.10 : .10); elbows[index].rotation.x = .35;
       }
       torso.rotation.set(0, 0, 0); radio.visible = false;
@@ -303,7 +310,7 @@ export function createInspector(identity: InspectorIdentity, options: { local?: 
     // A nested planar render updates matrices; restore them before the main pass continues.
     badge.updateMatrixWorld(true);
   }
-  return { setFarDetail, isFarDetail: () => farDetail, root, head, shoulders, elbows, hands, hips, knees, ankles, gloves, face, radio, badge, eyes, contactShadow, animate, setReflectionPass, dispose, identity: { ...identity } };
+  return { setFarDetail, isFarDetail: () => farDetail, root, head, shoulders, elbows, hands, hips, knees, ankles, gloves, face, sculpt, radio, badge, eyes, contactShadow, animate, setReflectionPass, dispose, identity: { ...identity } };
 }
 
 export type InspectorModel = ReturnType<typeof createInspector>;

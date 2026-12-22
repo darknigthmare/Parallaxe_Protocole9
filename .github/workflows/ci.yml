@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [coop, finale, witness]
+        part: [coop, finale, witness, trial]
     steps:
       - uses: actions/checkout@v4
         with:

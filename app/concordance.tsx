@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState} from "react";
 import type {ConcordanceScene} from "@/src/game/concordance-scene";
 import type {EpilogueId} from "@/src/game/mission-records";
-import type {WalkPose} from "@/src/game/concordance-scene";
+import type {CrewMember, WalkPose} from "@/src/game/concordance-scene";
 import {WITNESS_LINES} from "@/src/game/narration";
 
 const durationMs = 18_000;
@@ -54,13 +54,23 @@ const films: Record<EpilogueId, Film> = {concordance, dossier, witness};
 
 const WALK_KEYS: Record<string, [number, number]> = {KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0]};
 /** Z14 — the same final hall, walked instead of watched. Buttons give every place without a stick or a mouse. */
-function HallWalk({renderer, onLeave}: {renderer: React.RefObject<ConcordanceScene | null>; onLeave: () => void}) {
-  const eye = useRef<WalkPose>({x: 0, z: 2.6, yaw: 0, pitch: -.12});
+export type SharedHall = {slot: number; crew: readonly CrewMember[]; read: readonly number[]; report: (state: {at: WalkPose; read: number[]} | null) => void};
+function HallWalk({renderer, shared, onLeave}: {renderer: React.RefObject<ConcordanceScene | null>; shared?: SharedHall; onLeave: () => void}) {
+  // Each inspector enters at their own place, facing the table.
+  const [entry] = useState(() => shared ? (shared.slot - 1.5) * .36 : 0);
+  const eye = useRef<WalkPose>({x: Math.sin(entry) * 2.6, z: Math.cos(entry) * 2.6, yaw: entry, pitch: -.12});
   const held = useRef(new Set<string>());
   const goal = useRef<WalkPose | null>(null);
   const drag = useRef<{id: number; x: number; y: number} | null>(null);
   const [seen, setSeen] = useState(-1);
-  const [heard, setHeard] = useState<number[]>([]);
+  const [own, setHeard] = useState<number[]>([]);
+  const heard = [...new Set([...own, ...shared?.read ?? []])], crew = shared?.crew ?? [];
+  const report = shared?.report;
+  // The parent sends this on its own heartbeat; leaving the hall clears it at once.
+  useEffect(() => { report?.({at: eye.current, read: own}); }, [report, own]);
+  useEffect(() => () => report?.(null), [report]);
+  useEffect(() => { renderer.current?.crew?.(shared?.crew ?? []); }, [renderer, shared?.crew]);
+  useEffect(() => { const scene = renderer.current; return () => scene?.crew?.([]); }, [renderer]);
   const tools = useRef<typeof import("@/src/game/epilogue-scenes") | null>(null);
   const place = useRef(-1);
   useEffect(() => {
@@ -93,8 +103,12 @@ function HallWalk({renderer, onLeave}: {renderer: React.RefObject<ConcordanceSce
     window.addEventListener("blur", stop); document.addEventListener("visibilitychange", stop);
     return () => { alive = false; cancelAnimationFrame(frame); window.removeEventListener("blur", stop); document.removeEventListener("visibilitychange", stop); };
   }, [renderer]);
-  const visit = (step: number) => { if (!tools.current) return; place.current = ((place.current < 0 ? (step > 0 ? -1 : 0) : place.current) + step + 9) % 9; goal.current = tools.current.facingWitness(place.current); };
-  return <div className="hall-walk" data-seen={seen} data-heard={heard.length}>
+  // An early click waits for the room instead of being lost.
+  const visit = async (step: number) => { tools.current ??= await import("@/src/game/epilogue-scenes"); place.current = ((place.current < 0 ? (step > 0 ? -1 : 0) : place.current) + step + 9) % 9; goal.current = tools.current.facingWitness(place.current); };
+  // Turns on the spot towards each teammate in turn: buttons and pads need no mouse to see the team.
+  const watched = useRef(0);
+  const faceCrew = () => { const m = crew[watched.current++ % crew.length], e = eye.current; if (m) goal.current = {x: e.x, z: e.z, yaw: Math.atan2(e.x - m.at.x, e.z - m.at.z), pitch: -.08}; };
+  return <div className="hall-walk" data-seen={seen} data-heard={heard.length} data-crew={crew.length}>
     <div className="hall-surface" tabIndex={0} role="application" aria-label="Salle des neuf témoins. Flèches ou ZQSD pour marcher, glisser pour regarder."
       onKeyDown={e => { if (WALK_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); held.current.add(e.code); } }}
       onKeyUp={e => held.current.delete(e.code)} onBlur={() => held.current.clear()}
@@ -102,20 +116,21 @@ function HallWalk({renderer, onLeave}: {renderer: React.RefObject<ConcordanceSce
       onPointerMove={e => { const d = drag.current; if (!d || d.id !== e.pointerId) return; goal.current = null; eye.current.yaw += (e.clientX - d.x) * .005; eye.current.pitch = Math.max(-1, Math.min(.7, eye.current.pitch + (e.clientY - d.y) * .004)); d.x = e.clientX; d.y = e.clientY; }}
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}/>
     <p role="status" aria-live="polite">{seen >= 0 ? WITNESS_LINES[seen] : heard.length === 9 ? "Les neuf dépositions sont lues. Elles ne se contredisent plus." : `Approchez-vous d’une lampe. Dépositions lues : ${heard.length}/9.`}</p>
-    <div className="concordance-controls"><button type="button" className="outline-button" onClick={() => visit(-1)}>Témoin précédent</button><button type="button" className="outline-button" onClick={() => visit(1)}>Témoin suivant</button><button type="button" className="outline-button" onClick={onLeave}>Revenir aux plans</button></div>
+    {shared && <p className="fine-print">{crew.length ? `Dans la salle avec vous : ${crew.map(m => m.name).join(", ")}. Les lectures sont mises en commun.` : "Vous êtes le premier. Vos équipiers peuvent vous rejoindre depuis leur bilan."}</p>}
+    <div className="concordance-controls"><button type="button" className="outline-button" onClick={() => void visit(-1)}>Témoin précédent</button><button type="button" className="outline-button" onClick={() => void visit(1)}>Témoin suivant</button>{crew.length > 0 && <button type="button" className="outline-button" onClick={faceCrew}>Regarder un équipier</button>}<button type="button" className="outline-button" onClick={onLeave}>Revenir aux plans</button></div>
   </div>;
 }
 
-export function Concordance({film = "concordance", team = [], reduceMotion, onClose}: {film?: EpilogueId; team?: string[]; reduceMotion: boolean; onClose: () => void}) {
+export function Concordance({film = "concordance", team = [], shared, enter = false, reduceMotion, onClose}: {film?: EpilogueId; team?: string[]; shared?: SharedHall; /** Opens on the walk, to join a teammate. */ enter?: boolean; reduceMotion: boolean; onClose: () => void}) {
   const {title, shots} = films[film];
   // The room is built once per opening, with the names known at that moment.
   const cast = useRef({film, team});
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ConcordanceScene | null>(null);
-  const position = useRef(reduceMotion ? 1 / 6 : 0);
+  const position = useRef(reduceMotion || enter ? 1 / 6 : 0);
   const [shot, setShot] = useState(0);
-  const [playing, setPlaying] = useState(!reduceMotion);
-  const [walking, setWalking] = useState(false);
+  const [playing, setPlaying] = useState(!reduceMotion && !enter);
+  const [walking, setWalking] = useState(enter && film === "dossier");
   const [view, setView] = useState<"loading" | "scene" | "text">("loading");
 
   useEffect(() => {
@@ -214,7 +229,7 @@ export function Concordance({film = "concordance", team = [], reduceMotion, onCl
     <figure className="concordance-film" data-film={film} data-view={view} data-playing={playing && view === "scene"}>
       <canvas ref={canvas} aria-hidden="true" hidden={view === "text"} />
       {view === "text" && <p className="fine-print" role="status">La salle 3D est indisponible. Parcourez les trois descriptions avec les boutons de parcours.</p>}
-      {walking && view === "scene" && <HallWalk renderer={renderer} onLeave={() => { setWalking(false); selectShot(shot); }}/>}
+      {walking && view === "scene" && <HallWalk renderer={renderer} shared={shared} onLeave={() => { setWalking(false); selectShot(shot); }}/>}
       {!(walking && view === "scene") && <figcaption aria-live={playing ? "off" : "polite"} aria-atomic="true">
         <span className="eyebrow">PLAN {shot + 1} / {shots.length}</span>
         <h3>{shots[shot].title}</h3>

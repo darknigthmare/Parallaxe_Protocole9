@@ -4,7 +4,7 @@
 
 Aussi dans ce lot : relief et effets d’image réglables, six tenues, douze fragments, dossiers de mission, musique d’accueil et de fin, voix écrite du lieu, salle finale parcourable, interface jusqu’à 140 %, contraste élevé et manette remappable. Touche **C** : photo.
 
-Catalogue : 119/120. Détails et limites : [QA bible](docs/QA_BIBLE_20261222.md), puis [QA corps](docs/QA_CORPS_20261222.md) pour les mains, le visage, la marche et la fin « Dernier témoin ».
+Catalogue : 119/120. Détails et limites : [QA bible](docs/QA_BIBLE_20261222.md), puis [QA corps](docs/QA_CORPS_20261222.md) pour les mains, le visage, la marche et la fin « Dernier témoin », et [QA équipe](docs/QA_EQUIPE_20261222.md) pour la marche dans tous les sens, la salle finale à plusieurs et l’essai de confort du couloir allongé.
 
 ## Météo, mer, dépôt d’archives et trois fins — 22 décembre 2026
 

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 
 export type WalkPose = {x: number; z: number; yaw: number; pitch: number};
+/** Another inspector walking in the same final hall. Public data only. */
+export type CrewMember = {id: string; name: string; slot: number; outfit: number; talking: boolean; at: WalkPose};
 export interface ConcordanceScene {
+  crew?(members: readonly CrewMember[]): void;
   render(progress: number): void;
   /** Free walk, only for a room which provides one. Returns the witness in front of the eye, or -1. */
   walk?(eye: WalkPose): number;
@@ -14,6 +17,7 @@ export type FilmRoom = {
   scene: THREE.Scene; camera: THREE.PerspectiveCamera;
   pose(progress: number, aspect: number): void; dispose(): void;
   walk?(eye: WalkPose, aspect: number): number;
+  crew?(members: readonly CrewMember[]): void;
   pages?: THREE.Mesh[]; witnesses?: THREE.MeshStandardMaterial[]; labels?: THREE.Mesh[]; objects?: THREE.Group[];
 };
 
@@ -345,7 +349,7 @@ export function createConcordanceScene(canvas: HTMLCanvasElement, build: () => F
     renderer.shadowMap.needsUpdate = true;
     room = build();
     resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
-    return {render, walk, resize, dispose};
+    return {render, walk, crew: members => { if (!disposed) room?.crew?.(members); }, resize, dispose};
   } catch (error) {
     dispose();
     throw error;

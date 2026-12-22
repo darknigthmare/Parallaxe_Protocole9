@@ -84,8 +84,13 @@ export function handGeometry(side: number, fine = true): THREE.BufferGeometry {
 /** Small stable differences between the four inspectors; none carries a clue. */
 const FEATURES = [{ jaw: 1, nose: 1, brow: 1 }, { jaw: .93, nose: .88, brow: .75 }, { jaw: 1.05, nose: 1.14, brow: 1.15 }, { jaw: .96, nose: .95, brow: .85 }] as const;
 export const EYE = { x: .033, y: .100, z: -.0768, radius: .0122 } as const;
-/** Sculpted head around the head joint. Lips and cheeks are vertex colours multiplied by the skin material. */
+/** Sculpted head around the head joint. Morph 0 opens the mouth. Lips and cheeks are vertex colours multiplied by the skin material. */
 export function headGeometry(slot = 0, fine = true): THREE.BufferGeometry {
+  // Four colour components: the renderer's colour morph needs them.
+  const closed = headShape(slot, fine, 0), open = headShape(slot, fine, 1);
+  closed.morphAttributes.position = [open.attributes.position as THREE.BufferAttribute]; closed.morphAttributes.normal = [open.attributes.normal as THREE.BufferAttribute]; closed.morphAttributes.color = [open.attributes.color as THREE.BufferAttribute]; open.dispose(); return closed;
+}
+function headShape(slot: number, fine: boolean, mouth: number): THREE.BufferGeometry {
   const f = FEATURES[Math.abs(slot) % 4], across = fine ? 72 : 30, down = fine ? 88 : 24, positions: number[] = [], colors: number[] = [], uvs: number[] = [], index: number[] = [];
   for (let i = 0; i <= down; i++) for (let j = 0; j <= across; j++) {
     // Two thirds of the columns look forward, where the relief is.
@@ -95,7 +100,7 @@ export function headGeometry(slot = 0, fine = true): THREE.BufferGeometry {
     const low = smooth(.075 - y, 0, .105);
     const fore = smooth(-dz, -.45, .45); x *= 1 - low * (.12 + .18 * fore) * (2 - f.jaw); z *= 1 - low * (.34 - .36 * fore);
     if (y < -.012) y = -.012 + (y + .012) * .8;
-    const ax = Math.abs(x); let out = 0;
+    const ax = Math.abs(x), hollow = mouth * bell(ax, 0, .0165) * bell(y, .0262, .0038); let out = 0;
     out += .0050 * f.brow * bell(ax, .032, .024) * bell(y, .1215, .0085);
     out -= .0075 * bell(ax, EYE.x, .0165) * bell(y, EYE.y, .0120);
     out += .0045 * bell(ax, .050, .018) * bell(y, .070, .017);
@@ -107,14 +112,17 @@ export function headGeometry(slot = 0, fine = true): THREE.BufferGeometry {
     out -= .0048 * bell(ax, 0, .0215) * bell(y, .0264, .0021);
     out -= .0022 * bell(ax, 0, .0035) * bell(y, .0425, .0060);
     out += .0065 * f.jaw * bell(ax, 0, .019) * bell(y, -.008, .013);
+    const closedY = y;
+    // The jaw drops, the gap between the lips becomes a hollow.
+    if (mouth) { out -= .020 * hollow; y -= .0125 * front * smooth(.0290 - y, 0, .006) * (1 - .5 * smooth(ax, .02, .06)); }
     z -= out * front;
     positions.push(x, y, z); uvs.push(j / across, v);
-    const lips = front * Math.max(bell(ax, .003, .0170) * bell(y, .0325, .0036), bell(ax, 0, .0155) * bell(y, .0205, .0044)), cheek = front * bell(ax, .047, .018) * bell(y, .064, .018), shade = front * bell(ax, 0, .0220) * bell(y, .0264, .0017);
-    const dark = 1 - .55 * shade - .16 * front * bell(ax, EYE.x, .019) * bell(y, EYE.y, .013);
-    colors.push(dark * (1 - .06 * lips), dark * (1 - .30 * lips - .07 * cheek), dark * (1 - .26 * lips - .07 * cheek));
+    const lips = front * Math.max(bell(ax, .003, .0170) * bell(closedY, .0325, .0036), bell(ax, 0, .0155) * bell(closedY, .0205, .0044)), cheek = front * bell(ax, .047, .018) * bell(closedY, .064, .018), shade = front * bell(ax, 0, .0220) * bell(closedY, .0264, .0017);
+    const dark = 1 - Math.max(.55 * shade, .93 * front * Math.min(1, hollow * 1.4)) - .16 * front * bell(ax, EYE.x, .019) * bell(closedY, EYE.y, .013);
+    colors.push(dark * (1 - .06 * lips), dark * (1 - .30 * lips - .07 * cheek), dark * (1 - .26 * lips - .07 * cheek), 1);
   }
   const row = across + 1; for (let i = 0; i < down; i++) for (let j = 0; j < across; j++) { const k = i * row + j; index.push(k, k + 1, k + row, k + 1, k + row + 1, k + row); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.setIndex(index);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4)); g.setIndex(index);
   g.computeVertexNormals(); weldSeam(g, down + 1, row); return g;
 }
 /** Both pairs of lids in one mesh; morph 0 closes them. */
@@ -159,12 +167,12 @@ export const LEG = { hip: .87, thigh: .38, shin: .39 } as const;
 export const ARM = { x: .246, y: 1.37, upper: .31, fore: .30 } as const;
 /** Talkie in the hand frame: across the palm, antenna on the thumb side. */
 export const RADIO_IN_HAND = { x: .010, y: -.046, z: -.045 } as const;
-/** Arm raised so the talkie is upright in front of the mouth, on the axis of the gaze: a player can aim at their own. Rotations are local to each joint. */
-export function talkPose(side: number) {
+/** Arm raised so the talkie is upright at the corner of the mouth, which stays visible. `front` puts it on the axis of the gaze, so that a player can aim at their own. Rotations are local to each joint. */
+export function talkPose(side: number, front = false) {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), basis = (x: THREE.Vector3, y: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
   const antenna = v(side * .38, .92, -.10).normalize(), z = v(side * .30, -.02, -.95); z.addScaledVector(antenna, -z.dot(antenna)).normalize();
   const x = antenna.multiplyScalar(side), hand = basis(x, new THREE.Vector3().crossVectors(z, x));
-  const wrist = v(side * .010, 1.515, -.215).sub(v(side * RADIO_IN_HAND.x, RADIO_IN_HAND.y, RADIO_IN_HAND.z).applyQuaternion(hand)), reach = wrist.sub(v(side * ARM.x, ARM.y, 0)), d = Math.min(reach.length(), (ARM.upper + ARM.fore) * .99), along = reach.clone().normalize();
+  const wrist = (front ? v(side * .010, 1.515, -.215) : v(side * .066, 1.478, -.188)).sub(v(side * RADIO_IN_HAND.x, RADIO_IN_HAND.y, RADIO_IN_HAND.z).applyQuaternion(hand)), reach = wrist.sub(v(side * ARM.x, ARM.y, 0)), d = Math.min(reach.length(), (ARM.upper + ARM.fore) * .99), along = reach.clone().normalize();
   const pole = v(side * .55, -1, -.12); pole.addScaledVector(along, -pole.dot(along)).normalize();
   const c = (ARM.upper ** 2 + d * d - ARM.fore ** 2) / (2 * ARM.upper * d), upper = along.clone().multiplyScalar(c).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - c * c))), fore = along.clone().multiplyScalar(d).addScaledVector(upper, -ARM.upper).normalize();
   const hinge = new THREE.Vector3().crossVectors(upper, fore).normalize(), shoulder = basis(hinge, upper.clone().negate()), elbow = Math.acos(clamp(upper.dot(fore), -1, 1));
@@ -172,14 +180,20 @@ export function talkPose(side: number) {
 }
 /** Radians per second. The foot covers exactly the ground travelled, so it never skates. */
 export function strideRate(speed: number) { return 4.8 + 2.05 * clamp(speed, 0, 4.5); }
-export type Leg = { hip: number; knee: number; ankle: number; forward: number };
-export type Gait = { drop: number; legs: [Leg, Leg] };
+export type Leg = { hip: number; knee: number; ankle: number; forward: number; /** Sideways tilt of the whole leg, and pitch of the sole. */ tilt: number; pitch: number };
+export type Gait = { drop: number; legs: [Leg, Leg]; /** Turn of the pelvis towards the path. */ turn: number };
+/** Angle of a movement seen by the walker: 0 ahead, positive to the right, about ±π backwards. */
+export function headingOf(dx: number, dz: number, yaw: number) { return Math.hypot(dx, dz) < 1e-6 ? 0 : Math.atan2(Math.cos(yaw) * dx - Math.sin(yaw) * dz, -Math.sin(yaw) * dx - Math.cos(yaw) * dz); }
+/** Backwards is the same cycle played in reverse along the same line. */
+export function pathOf(heading = 0) { const back = Math.abs(heading) > 1.75; return { way: back ? -1 : 1, line: back ? heading - Math.sign(heading) * Math.PI : heading }; }
 /** Two-bone solution. Knees only bend backwards; returns joint angles about X. */
 export function solveLeg(forward: number, down: number, pitch: number): Leg {
   const { thigh, shin } = LEG, reach = Math.min(Math.hypot(forward, down), (thigh + shin) * .9995), bend = Math.acos(clamp((reach * reach - thigh * thigh - shin * shin) / (2 * thigh * shin), -1, 1));
-  const hip = Math.atan2(forward, down) + Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend)); return { hip, knee: -bend, ankle: pitch - hip + bend, forward };
+  const hip = Math.atan2(forward, down) + Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend)); return { hip, knee: -bend, ankle: pitch - hip + bend, forward, tilt: 0, pitch };
 }
-export function walkPose(speed: number, phase: number): Gait {
+export function walkPose(speed: number, phase: number, line = 0): Gait {
+  // The pelvis takes most of the turn; the legs open or cross for the rest.
+  const turn = -line * .62, rest = line * .38;
   const v = clamp(speed, 0, 4.5), weight = clamp(v / 1.1, 0, 1), run = clamp((v - 2.3) / 1.35, 0, 1), duty = .52 - .10 * run, half = v * (Math.PI * 2 / strideRate(v)) * duty / 2;
   const drop = weight * (.044 + .014 * run + .020 * Math.cos(phase * 2)), height = LEG.hip - drop, front = half * .84, back = half * 1.16;
   const leg = (offset: number): Leg => {
@@ -187,7 +201,8 @@ export function walkPose(speed: number, phase: number): Gait {
     if (u < duty) { const s = u / duty; forward = front - s * (front + back); pitch = weight * (.26 * (1 - smooth(s, 0, .2)) - .72 * smooth(s, .5, 1)); }
     else { const s = (u - duty) / (1 - duty), e = smooth(s, 0, 1); forward = -back + e * (front + back); pitch = weight * (-.72 + .98 * smooth(s, .1, .9)); lift = weight * (.075 + .06 * run) * Math.sin(Math.PI * s); }
     // Pivot on the toes when they push, on the heel when it lands.
-    const rise = pitch < 0 ? .135 * Math.sin(-pitch) - .09 * (1 - Math.cos(pitch)) : .075 * Math.sin(pitch); return solveLeg(forward, height - ANKLE - lift - rise, pitch);
+    const rise = pitch < 0 ? .135 * Math.sin(-pitch) - .09 * (1 - Math.cos(pitch)) : .075 * Math.sin(pitch); const down = height - ANKLE - lift - rise, side = forward * Math.sin(rest);
+    return { ...solveLeg(forward * Math.cos(rest), Math.hypot(down, side), pitch), tilt: Math.atan2(side, down) };
   };
-  return { drop, legs: [leg(0), leg(.5)] };
+  return { drop, legs: [leg(0), leg(.5)], turn };
 }

@@ -11,7 +11,7 @@ for(const name of ['material-relief','post-fx','presence-model','score','accessi
 }
 const load=n=>import(pathToFileURL(join(dir,n+'.mjs')));
 const {reliefPixels,reliefProfile,acceptsRelief,createRelief}=await load('material-relief'),{createPostFx,MAX_VIGNETTE}=await load('post-fx'),{createPresenceModel}=await load('presence-model');
-const {barNotes,frequency,Score}=await load('score'),A=await load('accessibility'),{channelGain}=await load('radio'),{createInspector,OUTFITS}=await load('avatar'),{clampWalk,facingWitness,witnessInView}=await load('epilogue-scenes');
+const {barNotes,frequency,Score}=await load('score'),A=await load('accessibility'),{channelGain}=await load('radio'),{createInspector,OUTFITS}=await load('avatar'),{clampWalk,facingWitness,witnessInView,buildDossierRoom}=await load('epilogue-scenes');
 test.after(()=>rm(dir,{recursive:true,force:true}));
 
 test('relief is reproducible, tiling and centred; readable surfaces are excluded',()=>{
@@ -74,7 +74,7 @@ test('final hall walk stays between table and lamps, and each lamp has a facing 
   for(const [x,z] of [[0,0],[9,9],[-1,.2],[NaN,1]]){const p=clampWalk(x,z),r=Math.hypot(p.x,p.z);assert.ok(r>=1.749&&r<=2.851);}
   for(let i=0;i<9;i++){const e=facingWitness(i),c=clampWalk(e.x,e.z);assert.ok(Math.hypot(c.x-e.x,c.z-e.z)<1e-9);assert.equal(witnessInView(e),i);}
 });
-const {LEG,ANKLE,walkPose,strideRate,helmetRim,EYE,handGeometry,HAND_POSES}=await load('inspector-anatomy');
+const {headingOf,pathOf,headGeometry,LEG,ANKLE,walkPose,strideRate,helmetRim,EYE,handGeometry,HAND_POSES}=await load('inspector-anatomy');
 const world=(o,...p)=>o.localToWorld(new THREE.Vector3(...p));
 test('knees and elbows only bend the human way, at every speed',()=>{
   const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false});
@@ -109,4 +109,41 @@ test('raising the talkie is eased while running and exact after a jump; a mirror
   for(let i=2;i<30;i++)m.animate({time:1+i*.016,speed:0,talking:true});const top=height();assert.ok(first-low<.1&&top-low>.6);m.animate({time:9,speed:0});assert.ok(Math.abs(height()-low)<.02);
   const r=createInspector({id:'x',name:'X',slot:0},{nameplate:false,reflectionOnly:true});for(let i=0;i<40;i++){const s={time:2+i*.016,speed:2.3,phase:i*.15};m.animate(s);if(i%3===0||i>30)r.animate(s);}
   assert.ok(m.hips.every((h,i)=>Math.abs(h.rotation.x-r.hips[i].rotation.x)<.02));m.dispose();r.dispose();
+});
+
+test('sideways and backwards steps follow the real path: floor, no skating, legs apart',()=>{
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false}),yaw=.7;
+  for(const speed of [.8,2.3,3.65])for(let k=-6;k<=6;k++){
+    const angle=k*Math.PI/6,dx=Math.sin(angle)*Math.cos(yaw)-Math.cos(angle)*Math.sin(yaw),dz=-Math.sin(angle)*Math.sin(yaw)-Math.cos(angle)*Math.cos(yaw),heading=headingOf(dx,dz,yaw);
+    assert.ok(Math.abs(Math.cos(heading)-Math.cos(angle))<1e-9&&Math.abs(Math.sin(heading)-Math.sin(angle))<1e-9);
+    const dt=1/120;let phase=0,plant=null,planted=0;m.root.rotation.y=yaw;
+    for(let i=0;i<260;i++){
+      phase+=pathOf(heading).way*strideRate(speed)*dt;m.root.position.set(dx*speed*i*dt,0,dz*speed*i*dt);m.animate({time:50,speed,heading,phase});m.root.updateMatrixWorld(true);
+      const feet=m.ankles.map(a=>a.getWorldPosition(new THREE.Vector3())),up=new THREE.Vector3(0,1,0).transformDirection(m.ankles[0].matrixWorld);
+      for(const f of feet)assert.ok(f.y>ANKLE-.03,`${speed} ${k} ${f.y}`);
+      assert.ok(feet[0].distanceTo(feet[1])>.095,`${speed} ${k} feet ${feet[0].distanceTo(feet[1])}`);
+      if(up.y>.9998&&feet[0].y<ANKLE+.006){plant??=feet[0].clone();planted++;assert.ok(Math.hypot(feet[0].x-plant.x,feet[0].z-plant.z)<.014,`${speed} ${k} skates ${Math.hypot(feet[0].x-plant.x,feet[0].z-plant.z)}`);}else plant=null;
+    }
+    assert.ok(planted>8,`${speed} ${k} never planted`);
+  }
+  m.animate({time:90,speed:0});assert.ok(m.hips.every(h=>h.rotation.y===0&&Math.abs(h.rotation.z)<1e-9));m.dispose();
+});
+test('the mouth opens only while the public transmission is on, and never on the mannequin',()=>{
+  for(const fine of [true,false]){const g=headGeometry(1,fine);for(const a of [...g.morphAttributes.position,...g.morphAttributes.normal]){assert.equal(a.count,g.attributes.position.count);assert.ok(a.array.every(Number.isFinite));}
+    let jaw=0,skull=0;const p=g.attributes.position,q=g.morphAttributes.position[0];for(let i=0;i<p.count;i++){const d=Math.hypot(p.getX(i)-q.getX(i),p.getY(i)-q.getY(i),p.getZ(i)-q.getZ(i));if(p.getY(i)>.06)skull=Math.max(skull,d);else jaw=Math.max(jaw,d);}assert.ok(jaw>.008&&jaw<.026,`${jaw}`);assert.ok(skull<1e-4,`${skull}`);g.dispose();}
+  const m=createInspector({id:'x',name:'X',slot:0},{nameplate:false}),open=()=>m.sculpt.morphTargetInfluences[0],seen=new Set();
+  m.animate({time:1,speed:0});assert.equal(open(),0);for(let i=1;i<90;i++){m.animate({time:1+i/60,speed:0,talking:true});assert.ok(open()>=0&&open()<=1.11);seen.add(open().toFixed(1));}assert.ok(seen.size>4);
+  for(let i=1;i<20;i++)m.animate({time:2.5+i/60,speed:0});assert.equal(open(),0);m.animate({time:9,speed:0,talking:true,mannequin:true});assert.equal(open(),0);m.dispose();
+});
+test('teammates walk around the final table, never through it, and release their bodies',()=>{
+  const room=buildDossierRoom(),bodies=()=>{const out=[];room.scene.children.forEach(o=>{if(o.userData.inspector)out.push(o);});return out;},member=(i,extra={})=>({id:'b',name:'Beta',slot:1,outfit:0,talking:false,at:facingWitness(i),...extra});
+  const real=performance.now;let now=1000;performance.now=()=>now;const eye={x:0,z:2.6,yaw:0,pitch:0};
+  try{
+    room.crew([member(0)]);room.walk(eye,1.6);const [b]=bodies();assert.ok(b);const first=b.position.clone();room.crew([member(4)]);
+    for(let i=0;i<300;i++){now+=16;room.walk(eye,1.6);const r=Math.hypot(b.position.x,b.position.z);assert.ok(r>1.74&&r<2.86,`${r}`);}
+    const goal=facingWitness(4);assert.ok(b.position.distanceTo(first)>2&&Math.hypot(b.position.x-goal.x,b.position.z-goal.z)<.02);
+    room.crew([member(4,{at:{x:0,z:2.6,yaw:0,pitch:0}})]);for(let i=0;i<400;i++){now+=16;room.walk(eye,1.6);}assert.equal(b.visible,false,'Nobody stands inside the view');
+    room.crew([member(4,{outfit:2})]);assert.equal(bodies().length,1);assert.notEqual(bodies()[0],b);room.crew([]);assert.equal(bodies().length,0);room.crew([member(1)]);
+  }finally{performance.now=real;}
+  room.dispose();room.dispose();assert.equal(room.scene.children.length,0);
 });

@@ -96,11 +96,11 @@ try {
     };
   `);
   source = source.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-  for (const name of ['levels', 'mission-records', 'inspector-anatomy','avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
+  for (const name of ['levels', 'mission-records', 'inspector-anatomy','corridor-stretch','avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
     let module = ts.transpileModule(fs.readFileSync(path.join(project, `src/game/${name}.ts`), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
     module = module.replace("from 'three'", `from ${JSON.stringify(threeModule)}`);
     module = module.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-    module = module.replace(/from '(\.\/(?:levels|mission-records|inspector-anatomy|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
+    module = module.replace(/from '(\.\/(?:levels|mission-records|inspector-anatomy|corridor-stretch|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
     const compiledModule = path.join(directory, `${name}.mjs`); fs.writeFileSync(compiledModule, module);
     source = source.replace(`from './${name}'`, `from ${JSON.stringify(pathToFileURL(compiledModule).href)}`);
   }
@@ -1266,6 +1266,19 @@ try {
     renderer.render=function(s,c){const badge=[];s.traverse(o=>{if(o.userData.inspect?.id==='player'&&o.userData.inspect.label==='Close')badge.push(o);});const body=[];for(const root of badge)root.traverse(o=>{if(o.isMesh)body.push(o.layers.mask);});if(body.length)seen.push([c===renderer.camera,body]);return original.call(this,s,c);};
     try{at(.1);assert.ok(seen.length);const near=seen.at(-1)[1];assert.ok(near.every(m=>m===2),'Only the mirror layer');at(2);assert.ok(seen.at(-1)[1].some(m=>m&1),'Visible again');}
     finally{renderer.render=original;game.setPeers([]);game.update(0);}
+  });
+  check('hall_stretch: longer and countable for one perception, same metres for the network, exact return',()=>{
+    const state=()=>{const out=[];scene.updateMatrixWorld(true);scene.traverse(o=>{if(o.isMesh||o.isLight)out.push([o.uuid,o.geometry?.uuid,o.parent.uuid,...o.matrixWorld.elements.map(n=>+n.toFixed(6))]);});return out;};
+    const posts=side=>{const rows=new Set();scene.traverse(o=>{for(const part of o.userData.parts??[])if(part.post){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)if(p.getX(i)*side>3.5&&Math.abs(p.getY(i)-.935)<.002)rows.add(Math.round(p.getZ(i)*1));}});return rows.size;};
+    const walk=effects=>{game.setView({phase:'inspect',levelId:'hotel',effects,contextKey:'stretch',loop:2});game.setPose({x:0,z:9,yaw:0,pitch:0});const track=[];for(let i=0;i<260;i++){game.setInput({forward:1,strafe:i%50<8?.4:0,sprint:false});game.update(.05);track.push([game.getPose().x,game.getPose().z,renderer.camera.position.z,renderer.camera.fov]);}game.setInput({forward:0,strafe:0});return track;};
+    const normal=walk([]),few=posts(1),view=effects=>game.setView({phase:'inspect',levelId:'hotel',effects,contextKey:'stretch',loop:2});
+    view([]);const before=state();view(['hall_stretch']);assert.notDeepEqual(state(),before);view([]);assert.deepEqual(state(),before);
+    const longer=walk(['hall_stretch']),many=posts(1);
+    assert.deepEqual(longer.map(p=>p.slice(0,2)),normal.map(p=>p.slice(0,2)),'Collisions and network positions are the common ones');
+    assert.equal(many,few+3);assert.ok(longer.every((p,i)=>p[3]===normal[i][3]));
+    let previous=null;for(const [,z,camera] of longer){assert.ok(camera<=z+1e-6&&camera>=z-4.2001);if(previous)assert.ok(Math.abs(camera-previous[1])<=1.401*Math.abs(z-previous[0])+1e-6);previous=[z,camera];}
+    game.setPeers([{id:'far',name:'Far',slot:1,connected:true,pose:{x:1,y:1.65,z:-12,yaw:0,pitch:0}}]);for(let i=0;i<4;i++)game.update(.05);
+    let far=null;scene.traverse(o=>{if(o.userData.inspect?.label==='Far')far=o.getWorldPosition(new THREE.Vector3());});assert.ok(Math.abs(far.z+16.2)<.02,`${far.z}`);game.setPeers([]);view([]);assert.equal(posts(1),few);game.update(0);
   });
   check('P0 is visible only as a public state and never becomes an inspectable support',()=>{
     game.setView({phase:'inspect',levelId:'hotel',effects:[],loop:3,contextKey:'p0'});game.setPose({x:0,z:4,yaw:0,pitch:0});

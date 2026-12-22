@@ -121,7 +121,7 @@ Le chalet accueille les anomalies communes compatibles de lumière, sortie, RELA
 
 ### Ce qui reste à produire
 
-L’observatoire côtier et le dépôt d’archives sont maintenant jouables en **Lieu au choix**, sans entrer dans la campagne. La salle finale se parcourt depuis **Dossier 09** : on y marche autour de la table et chaque lampe donne la réplique d’un témoin. Elle reste individuelle et sans diagnostic.
+L’observatoire côtier et le dépôt d’archives sont maintenant jouables en **Lieu au choix**, sans entrer dans la campagne. La salle finale se parcourt depuis **Dossier 09** : on y marche autour de la table et chaque lampe donne la réplique d’un témoin. En coopération, les équipiers s’y retrouvent et partagent leurs lectures ; quelqu’un déjà entré peut être rejoint sans les trois consignes. Elle reste sans diagnostic. Le couloir qui s’allonge (`hall_stretch`) est construit et essayable depuis les Paramètres, hors tirage.
 
 ### Météo commune
 

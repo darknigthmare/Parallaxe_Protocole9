@@ -16,10 +16,19 @@ export type Pose={x:number;y:number;z:number;yaw:number;pitch:number};
 export type ProofPhoto={data:string;landmark:string;at:number;loop:number};
 export const PHOTO_LIMIT=11_800;
 export const OUTFITS=6;
-export type Player={photo?:ProofPhoto|null;channel?:'team'|'near';outfit?:number;namedVoiceConsent?:boolean;id:string;name:string;slot:number;tokenHash:string;lastSeen:number;left:boolean;vote:boolean|null;pose:Pose;radioEnabled:boolean;radioEpoch:string;talking:boolean;radioTalkAt:number};
+/** Z14 — final hall walked together. Public, decorative, and only after a completed crossing. */
+export type HallPose={x:number;z:number;yaw:number;pitch:number};
+export const HALL_TIMEOUT=6_000;
+export function cleanHall(value:unknown):HallPose {
+  const p=value as Record<string,unknown>|null,n=(k:string)=>{const v=p?.[k];if(typeof v!=='number'||!Number.isFinite(v))throw new SessionError('Position invalide.');return v;};
+  // Same ring as clampWalk in the 3D room: between the table and the lamps.
+  const x=n('x'),z=n('z'),r=Math.hypot(x,z),k=r<.001?0:Math.max(1.75,Math.min(2.85,r))/r;
+  return {x:k?x*k:0,z:k?z*k:1.75,yaw:n('yaw')%(Math.PI*2),pitch:Math.max(-1,Math.min(.7,n('pitch')))};
+}
+export type Player={hall?:HallPose&{at:number}|null;photo?:ProofPhoto|null;channel?:'team'|'near';outfit?:number;namedVoiceConsent?:boolean;id:string;name:string;slot:number;tokenHash:string;lastSeen:number;left:boolean;vote:boolean|null;pose:Pose;radioEnabled:boolean;radioEpoch:string;talking:boolean;radioTalkAt:number};
 export type RoomMessage={id:string;senderId:string;name:string;text:string;at:number};
 export type RoomPing={id:string;name:string;target:string;at:number};
-export type Room={presence?:PresenceState|null;code:string;hostId:string;started:boolean;run:Run;players:Player[];messages:RoomMessage[];pings:RoomPing[];createdAt:number;revision:number;decisionEpoch:number;decisionPaused:boolean;signals:RadioSignal[];propEvents?:PropEvent[]};
+export type Room={/** Depositions read by the team in the final hall. */hallRead?:number[];presence?:PresenceState|null;code:string;hostId:string;started:boolean;run:Run;players:Player[];messages:RoomMessage[];pings:RoomPing[];createdAt:number;revision:number;decisionEpoch:number;decisionPaused:boolean;signals:RadioSignal[];propEvents?:PropEvent[]};
 export type DecisionRejection={code:'INVALID_DECISION_CONTEXT'|'STALE_DECISION_CONTEXT';message:string};
 
 export class SessionError extends Error {
@@ -246,6 +255,13 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
     }
   }else if(action==='pose'){
     actor.pose=cleanPose(payload.pose);
+  }else if(action==='hall'){
+    if(!next.started||next.run.phase!=='won'||next.run.mode!=='campaign')throw new SessionError('La salle finale s’ouvre après une traversée réussie.',409);
+    if(payload.hall===null)actor.hall=null;
+    else{
+      const read=payload.read;if(!Array.isArray(read)||read.length>9||read.some(i=>!Number.isInteger(i)||i<0||i>8))throw new SessionError('Dépositions invalides.');
+      actor.hall={...cleanHall(payload.hall),at:now};next.hallRead=[...new Set([...(next.hallRead??[]),...read as number[]])].sort((a,b)=>a-b);
+    }
   }else if(action==='photo'){
     if(!next.run.rules?.photos)throw new SessionError('Cette équipe n’a pas choisi la photo de preuve.',409);
     // The verdict must already be public: sharing pixels earlier would replace the conversation.
@@ -299,7 +315,7 @@ export function actRoom(room:Room,playerId:string,action:string,payload:Record<s
     next.signals=next.signals.filter(s=>s.to!==actor.id||!ids.has(s.id));
   }else if(action==='leave'){
     next.decisionEpoch++;
-    actor.left=true;actor.vote=null;actor.radioEnabled=false;actor.talking=false;actor.radioEpoch='';
+    actor.left=true;actor.hall=null;actor.vote=null;actor.radioEnabled=false;actor.talking=false;actor.radioEpoch='';
     if(!next.players.some(p=>!p.left&&now-p.lastSeen>=PRESENCE_TIMEOUT))next.decisionPaused=false;
     next.signals=next.signals.filter(s=>s.to!==actor.id&&s.from!==actor.id);
     if(actor.id===next.hostId)next.hostId=activePlayers(next,now).sort((a,b)=>a.slot-b.slot)[0]?.id??'';
@@ -344,7 +360,8 @@ export function projectRoom(room:Room,playerId:string,now:number,options:{photos
     rules:room.run.rules??{},
     presence:room.started&&phase==='inspect'?publicPresence(room.presence,active.map(p=>p.pose)):null,
     ...(options.photos&&last&&room.run.rules?.photos?{photos:room.players.filter(p=>!p.left&&p.photo?.loop===room.run.loop).map(p=>({playerId:p.id,name:p.name,landmark:p.photo!.landmark,at:p.photo!.at,data:p.photo!.data}))}:{}),
-    players:room.players.filter(p=>!p.left).map(p=>({channel:p.channel==='near'?'near' as const:'team' as const,outfit:p.outfit??0,hasPhoto:!!last&&p.photo?.loop===room.run.loop,id:p.id,name:p.name,namedVoiceConsent:p.namedVoiceConsent===true,slot:p.slot,connected:now-p.lastSeen<PRESENCE_TIMEOUT,vote:paused&&phase==='inspect'?null:p.vote,pose:p.pose,radioEnabled:p.radioEnabled,radioEpoch:p.radioEpoch,talking:p.radioEnabled&&p.talking&&now-p.lastSeen<PRESENCE_TIMEOUT&&p.radioTalkAt<=now&&now-p.radioTalkAt<10_000})),
+    hallRead:phase==='won'?room.hallRead??[]:[],
+    players:room.players.filter(p=>!p.left).map(p=>({hall:phase==='won'&&p.hall&&now-p.hall.at<HALL_TIMEOUT?{x:p.hall.x,z:p.hall.z,yaw:p.hall.yaw,pitch:p.hall.pitch}:null,channel:p.channel==='near'?'near' as const:'team' as const,outfit:p.outfit??0,hasPhoto:!!last&&p.photo?.loop===room.run.loop,id:p.id,name:p.name,namedVoiceConsent:p.namedVoiceConsent===true,slot:p.slot,connected:now-p.lastSeen<PRESENCE_TIMEOUT,vote:paused&&phase==='inspect'?null:p.vote,pose:p.pose,radioEnabled:p.radioEnabled,radioEpoch:p.radioEpoch,talking:p.radioEnabled&&p.talking&&now-p.lastSeen<PRESENCE_TIMEOUT&&p.radioTalkAt<=now&&now-p.radioTalkAt<10_000})),
     view:room.started?getPersonalView(room.run,self.slot):{effects:[],variant:0,phase:'lobby' as const,loop:0,relayCode:'3142',levelId:room.run.levelId,arrowDirection:'left' as const,syncTime:'03:09'},
     radioInbox:currentRadioSignals(room,now).filter(s=>s.to===self.id),
     messages:room.messages,

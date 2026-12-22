@@ -37,7 +37,7 @@ import {createRun,advanceRun,evaluateRun} from './rules.mjs';
 export function harness(fetch){
   const state={busy:false,networkDown:false,error:'',online:null,credentials:null,run:null,modal:'none',savedSession:null,talking:false,radioStatus:null,radioCaption:'',probePending:false,probeStops:0};
   const sessionScope={current:new SessionScope()},credRef={current:null},postInFlight={current:false};
-  const lastPhase={current:''},lastReveal={current:''},audio={current:null},engine={current:null},frameState={current:{playing:false}};
+  const lastPhase={current:''},lastReveal={current:''},audio={current:null},engine={current:null},hallState={current:null},frameState={current:{playing:false}};
   const padTalk={current:new HoldToTalkGate()},radio={current:{setTalking:v=>state.talking=v,disablePlayback(){},disableMicrophone(){},stopProbe(){state.probeStops++;}}};
   const radioActions={current:{cancel(){},invalidate(){},begin(){return {finish(){}};}}};
   const probeActions={current:new RadioActionGate(v=>state.probePending=v)},setRadioCaption=v=>state.radioCaption=v;

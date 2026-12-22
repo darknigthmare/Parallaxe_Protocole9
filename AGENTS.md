@@ -5,6 +5,9 @@ Demande permanente de l’utilisateur. Terminer chaque compte rendu par :
 
 Quand une fiche devient jouable, l’ajouter avec sa preuve dans `docs/progression.json`. Ne pas y inscrire une version partielle ni un essai humain non réalisé. Meshy : refusé par l’utilisateur le 22 décembre 2026, ne pas le lancer ni le reproposer sans nouvelle demande.
 
+## Reprise Équipe — 22 décembre 2026
+Base eacaaa5. Lire `docs/QA_EQUIPE_20261222.md`. `heading` est la direction du déplacement vue par le marcheur ; corps, reflet et historique reçoivent le même. La bouche suit l’état public « parle », jamais le contenu d’une voix. Action `hall` : seulement après une traversée gagnée, jamais dans la position du bâtiment. `hall_stretch` est rendu par `corridor-stretch.ts` mais reste absent du catalogue : ne pas l’ajouter sans relevé d’essai de confort d’une personne. `corridor.z()` convertit un z commun en z perçu ; tout nouvel objet placé d’après une position réseau à Saint-Clair doit passer par lui. Parties navigateur : `coop`, `finale`, `witness`, `trial`.
+
 ## Reprise Corps — 22 décembre 2026
 Base d78c887. Lire `docs/QA_CORPS_20261222.md`. `inspector-anatomy.ts` porte les formes et la marche, `avatar.ts` les états. Tout nouveau module importé par `avatar.ts` s’ajoute aux listes de `scene.geometry`, `shadow`, `comfort-image` et `export-inspector.mjs`. Les poses de gant sont des morphs de même topologie. Un saut de temps applique la pose exacte ; seul un petit pas continu est adouci. Un reflet reçoit la même `phase` que son corps. Le mannequin ne respire ni ne cligne. Relancer `node scripts/export-inspector.mjs` si le corps change. Fin « Dernier témoin » : `node tests/browser-modes.mjs witness`.
 

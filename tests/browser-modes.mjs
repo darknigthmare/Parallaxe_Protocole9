@@ -8,7 +8,7 @@ const data=await mkdtemp(join(tmpdir(),'p9-modes-server-'));for(const path of ['
 const server=spawn(process.execPath,[join(data,'scripts/start-local.mjs'),'--port='+port],{stdio:['ignore','ignore','inherit']});
 const url=`http://127.0.0.1:${port}/`,report={scope:'Compiled game, two isolated Chromium profiles in low quality, portable server, SwiftShader. No physical GPU, controller, microphone or human session.',checks:[],captures:[]};
 const browsers=[],only=process.argv[2]??'all',quiet=async(...list)=>{for(const x of list)assert.deepEqual(await x.b.evaluate('__qa'),{errors:[],mic:0});};
-assert.ok(['all','coop','finale','witness'].includes(only));
+assert.ok(['all','coop','finale','witness','trial'].includes(only));
 function driver(b,name){
   const q=JSON.stringify,wait=(e,t=60000)=>b.waitFor(e,t);
   async function click(selector,text){
@@ -77,7 +77,10 @@ try{
   }
   if(only==='all'||only==='witness'){
   // A whole three-sector campaign, clicked in both browsers, up to the ending reserved for a complete team.
-  const [a,c]=await Promise.all([open('Alpha'),open('Beta')]),pair=[a,c],both=e=>Promise.all(pair.map(x=>x.wait(e)));
+  const [a,c]=await Promise.all([open('Alpha'),open('Beta')]),pair=[a,c];
+  // Only Alpha has kept the three notes: Beta must still be able to follow into the final hall.
+  await a.b.evaluate("localStorage.setItem('parallaxe-field-notes',JSON.stringify({format:'parallaxe-field-notes-v1',ids:['SC-01','T9-01','AB-01']}))");await a.b.call('Page.reload');await a.wait("document.querySelector('.world-canvas')&&!document.querySelector('.loading-scene')&&document.querySelector('.primary-action')",60000);
+  const both=e=>Promise.all(pair.map(x=>x.wait(e)));
   await a.click('.primary-action');await a.wait("document.querySelector('.modal-coop')");await a.type('.modal-coop input[maxlength="24"]','Alpha');await a.click('.mission-modes button','La traversée');
   await a.click('.modal-coop .solid-button','Créer');await a.wait("document.querySelector('.room-code strong')");const code=await a.text('.room-code strong');
   await c.click('.primary-action');await c.wait("document.querySelector('.modal-coop')");await c.type('.modal-coop input[maxlength="24"]','Beta');await c.type('.code-input',code);await c.click('.modal-coop .outline-button','Rejoindre');
@@ -97,7 +100,7 @@ try{
     if(done<9){assert.equal(await a.b.evaluate("document.querySelectorAll('[data-film]').length"),0,'No ending before the last sector');await a.wait("document.querySelector('.result-panel .solid-button')?.disabled===false");await a.click('.result-panel .solid-button');}
   }
   assert.deepEqual(sectors,['hotel','metro','clinic']);report.checks.push('nine diagnoses over three sectors are clicked and agreed in both browsers');
-  await size(1280,800);await both("document.querySelector('.result-panel [data-film=witness]')");for(const x of pair)assert.equal(await x.b.evaluate("document.querySelectorAll('.result-panel [data-film=dossier]').length"),0,'Unkept notes do not open Dossier 09');
+  await size(1280,800);await both("document.querySelector('.result-panel [data-film=witness]')");assert.deepEqual(await Promise.all(pair.map(x=>x.b.evaluate("document.querySelectorAll('.result-panel [data-film=dossier]').length+':'+document.querySelectorAll('[data-join-hall]').length"))),['1:0','0:0'],'Unkept notes do not open Dossier 09, and nobody is inside yet');
   await a.capture('witness-result.png');
   await Promise.all(pair.map(async x=>{await x.click('.result-panel [data-film=witness]');await x.wait("document.querySelector('.concordance-film[data-film=witness][data-view=scene] figcaption')");}));
   for(let shot=1;shot<=3;shot++){
@@ -106,7 +109,34 @@ try{
   }
   await c.capture('witness-partner.png');await c.click('.modal-panel .solid-button','Retour');await c.wait("!document.querySelector('.concordance-film')&&document.querySelector('.result-panel')");
   report.checks.push('both players open Dernier témoin after a real complete campaign, see its three shots and return to the report');
+  // The final hall together.
+  await a.click('.modal-panel .solid-button','Retour');await a.wait("!document.querySelector('.concordance-film')");await a.click('.result-panel [data-film=dossier]');await a.wait("document.querySelector('[data-walk]')");await a.click('[data-walk]');await a.wait("document.querySelector('.hall-walk')?.dataset.crew==='0'");
+  await a.click('.hall-walk button','Témoin suivant');await a.wait("document.querySelector('.hall-walk')?.dataset.seen==='0'");
+  await c.wait("document.querySelector('[data-join-hall]')?.textContent.includes('Alpha')");await c.click('[data-join-hall]');await c.wait("document.querySelector('.hall-walk')?.dataset.crew==='1'");await a.wait("document.querySelector('.hall-walk')?.dataset.crew==='1'");
+  await c.wait("Number(document.querySelector('.hall-walk')?.dataset.heard)>=1");await c.click('.hall-walk button','Témoin suivant');await c.click('.hall-walk button','Témoin suivant');await c.wait("document.querySelector('.hall-walk')?.dataset.seen==='1'");await a.wait("Number(document.querySelector('.hall-walk')?.dataset.heard)>=2");
+  await a.click('.hall-walk button','Témoin suivant');await a.click('.hall-walk button','Témoin suivant');await a.click('.hall-walk button','Témoin suivant');for(const x of pair)await x.click('.hall-walk button','Regarder');await sleep(2500);await a.capture('final-hall-together.png');await c.capture('final-hall-partner.png');
+  await a.click('.modal-panel .solid-button','Retour');await c.wait("document.querySelector('.hall-walk')?.dataset.crew==='0'");await c.click('.modal-panel .solid-button','Retour');await c.wait("!document.querySelector('[data-join-hall]')&&document.querySelector('.result-panel')");
+  report.checks.push('both walk the final hall together, share the depositions, and a teammate without the notes joins and leaves freely');
   await quiet(a,c);await Promise.all([a.b.close(),c.b.close()]);browsers.length=0;
+  }
+  if(only==='all'||only==='trial'){
+  const t=await open('Essai');
+  const start=async()=>{await t.click('.menu-secondary button','Paramètres');await t.wait("document.querySelector('[data-comfort-trial]')");await t.click('[data-comfort-trial]');await t.click('.modal-trial .solid-button','Commencer');await t.wait("document.querySelector('.trial-panel[data-pass=\"1\"]')&&document.querySelector('.in-trial')");};
+  await start();await t.capture('comfort-trial.png');
+  await t.key('Escape','Escape',27);await t.wait("document.querySelector('.modal-trial .trial-choices')&&!document.querySelector('.in-trial')");report.checks.push('Escape stops the comfort trial at once');
+  await t.click('.modal-top .icon-button');await t.wait("!document.querySelector('.modal-panel')&&document.querySelector('.primary-action')");assert.equal(await t.b.evaluate("localStorage.getItem('parallaxe-comfort-trial')"),null,'Nothing is kept without an answer');
+  // A real walk on held keys: to the far door and back, twice.
+  // Fewer pixels: the software renderer moves at most .05 s per drawn frame.
+  await t.b.call('Emulation.setDeviceMetricsOverride',{width:640,height:400,deviceScaleFactor:1,mobile:false});
+  await start();const hold=(type,key,code,n)=>t.b.call('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:n}),turned=[];
+  for(const pass of [1,2]){
+    await t.wait(`document.querySelector('.trial-panel[data-pass="${pass}"][data-done=false]')`);
+    await hold('keyDown','Shift','ShiftLeft',16);await hold('keyDown','w','KeyW',87);await t.wait("document.querySelector('.trial-panel p')?.textContent.includes('Revenez')",60000);await hold('keyUp','w','KeyW',87);
+    await hold('keyDown','s','KeyS',83);await t.wait("document.querySelector('.trial-panel')?.dataset.done==='true'",60000);await hold('keyUp','s','KeyS',83);await hold('keyUp','Shift','ShiftLeft',16);turned.push(pass);await t.key('e','KeyE',69);
+  }
+  await t.wait("document.querySelector('.modal-trial .trial-choices')");await t.b.call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await t.click('.trial-choices button','Aucune');await t.click('.trial-choices button','Le second');await t.capture('comfort-trial-questions.png');await t.click('.modal-trial .solid-button','Voir');
+  await t.wait("document.querySelector('.trial-report')?.textContent.includes('2/2')");const kept=await t.b.evaluate("localStorage.getItem('parallaxe-comfort-trial')");assert.deepEqual(Object.keys(JSON.parse(kept)).sort(),['at','discomfort','fov','longFirst','longer','stopped','walked']);
+  report.checks.push('two walked passages lead to the questions and to a local report without identity');await quiet(t);await t.b.close();browsers.length=0;
   }
   report.result='passed';console.log(JSON.stringify(report,null,2));
 }catch(error){report.result='failed';report.error=String(error?.stack??error);console.error(error);for(const [i,b] of browsers.entries())try{await writeFile(resolve(out,`failure-${only}-${i}.png`),await b.screenshot());}catch{}process.exitCode=1;}

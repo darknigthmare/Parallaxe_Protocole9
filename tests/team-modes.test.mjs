@@ -5,7 +5,7 @@ const dir=await mkdtemp(join(tmpdir(),'p9-modes-'));
 for(const name of ['levels','catalog','rules','presence','session','narration','profile'])await writeFile(join(dir,name+'.mjs'),stripTypeScriptTypes(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8')).replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'"));
 const load=n=>import(pathToFileURL(join(dir,n+'.mjs')));
 const {ANOMALIES,ANOMALY_BY_ID}=await load('catalog'),{createRun,advanceRun,evaluateRun,getPersonalView,migrateRun,compatibleCases,readRules}=await load('rules');
-const {PRESENCE,createPresence,advancePresence,publicPresence,presenceFor,watches}=await load('presence'),{createRoom,joinRoom,makePlayer,actRoom,projectRoom,PHOTO_LIMIT}=await load('session');
+const {PRESENCE,createPresence,advancePresence,publicPresence,presenceFor,watches}=await load('presence'),{createRoom,joinRoom,makePlayer,actRoom,projectRoom,PHOTO_LIMIT,HALL_TIMEOUT,cleanHall}=await load('session');
 const {emptyProfile,readProfile,recordVerdict,unlockedOutfits,unlockedFragments,OUTFIT_RULES,MAX_CASES}=await load('profile'),{FRAGMENTS,buildingLine,WITNESS_LINES}=await load('narration');
 test.after(()=>rm(dir,{recursive:true,force:true}));
 
@@ -113,4 +113,16 @@ test('texts are complete, short and shared: two fragments per place, nine lamps,
   assert.equal(OUTFIT_RULES.length,6);assert.equal(WITNESS_LINES.length,9);assert.equal(new Set(FRAGMENTS.map(f=>f.id)).size,12);
   for(const id of ['hotel','metro','clinic','cabin','observatory','archives']){assert.deepEqual(FRAGMENTS.filter(f=>f.levelId===id).map(f=>f.after),[3,6]);for(const m of ['reference','correct','incorrect','won','lost'])for(const loop of [0,7,-3,NaN])assert.ok(buildingLine(id,m,loop).length>10);}
   for(const f of FRAGMENTS)assert.ok(f.text.length<260);
+});
+
+test('the final hall opens after a won crossing only, is shared, clamped, expires and is left at once',()=>{
+  const room=()=>{let r=createRoom('ABC234',makePlayer('a','Ana','h1',0,0),'standard','hall',0,{mode:'campaign'});r=joinRoom(r,makePlayer('b','Bo','h2',1,0));return actRoom(r,'a','start',{decisionEpoch:r.decisionEpoch},10);},at={x:0,z:9,yaw:1,pitch:-3};
+  let r=room();assert.throws(()=>actRoom(r,'a','hall',{hall:at,read:[]},20),/traversée/);
+  const won={...r,run:{...r.run,phase:'won'}};assert.throws(()=>actRoom({...won,run:{...won.run,mode:'single'}},'a','hall',{hall:at,read:[]},20),/traversée/);
+  for(const bad of [{hall:{...at,x:NaN},read:[]},{hall:at,read:[9]},{hall:at,read:'x'},{hall:at,read:Array(10).fill(0)},{hall:'x',read:[]},{read:[]}])assert.throws(()=>actRoom(won,'a','hall',bad,20));
+  r=actRoom(won,'a','hall',{hall:at,read:[4,1]},20);r=actRoom(r,'b','hall',{hall:{x:-2,z:0,yaw:0,pitch:0},read:[1,7]},30);
+  const seen=projectRoom(r,'b',40);assert.deepEqual(seen.hallRead,[1,4,7]);{const {z,...rest}=seen.players[0].hall;assert.ok(Math.abs(z-2.85)<1e-9);assert.deepEqual(rest,{x:0,yaw:1,pitch:-1});}assert.deepEqual(seen.players[0].pose,won.players[0].pose,'The building position is untouched');
+  assert.equal(projectRoom(r,'b',20+HALL_TIMEOUT).players[0].hall,null,'A silent visitor fades');
+  assert.equal(projectRoom(actRoom(r,'a','hall',{hall:null},50),'b',51).players[0].hall,null);assert.equal(projectRoom({...r,run:{...r.run,phase:'reveal'}},'b',40).players[0].hall,null);
+  assert.doesNotMatch(JSON.stringify(seen),/tokenHash|"at":20/);
 });

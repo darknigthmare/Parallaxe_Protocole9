@@ -1,7 +1,7 @@
 {
   "file": "inspecteur-parallaxe.glb",
   "format": "glTF 2.0 binary",
-  "bytes": 7967520,
+  "bytes": 8260004,
   "origin": "Original procedural geometry created for PARALLAXE; no downloaded third-party model",
   "materialScope": "PBR base materials. Runtime canvas badge lettering and name sprites are not embedded.",
   "rig": "14 articulated transform nodes; rigid pieces attached to joints, morph targets on gloves and eyelids, no skinned deformation",
@@ -34,5 +34,5 @@
   "source": "src/game/avatar.ts",
   "rebuild": "node scripts/export-inspector.mjs",
   "sourceVersion": "0.4.1",
-  "sourceSha256": "a40ced6d5dc25b23834838109da3dfd45f39be10d42d954e222db7680f26061d"
+  "sourceSha256": "ea66dc218d9e061787f9e30ce4982b7ef861cc15f5e4443e5c0b3b4c04e6888c"
 }

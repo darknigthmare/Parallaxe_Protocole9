@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { strideRate } from './inspector-anatomy';
+import { headingOf, pathOf, strideRate } from './inspector-anatomy';
+import { createCorridorStretch, type ShellPart } from './corridor-stretch';
 import { createInspector, type InspectorIdentity, type InspectorModel, type InspectorAnimation } from './avatar';
 import { createLocation, reflectiveGlass, type LocationWorld } from './locations';
 import { createInspectionProps, INSPECTION_EFFECTS, type InspectionMember } from './inspection-props';
@@ -36,7 +37,7 @@ export const SCENE_EFFECTS = [
   'observatory_earth', 'clock_reverse', 'clock_missing', 'clock_stop_gaze', 'portrait_eyes', 'coat_without_body', 'fire_extinguisher_full', 'portrait_empty', 'door_number', 'door_open',
   'plant_dead', 'plant_tall', 'trolley_missing', 'red_light', 'blackout', 'shadow_figure',
   'ceiling_eyes', 'floor_trail', 'exit_false', 'chair_float', 'mirror_stranger', 'phone_float',
-  'window_watcher', 'wall_message', 'corridor_fog', 'carpet_wrong_weave', 'duplicate_chair', 'blood_handprint', 'missing_reflection', 'relay_mismatch',
+  'hall_stretch', 'window_watcher', 'wall_message', 'corridor_fog', 'carpet_wrong_weave', 'duplicate_chair', 'blood_handprint', 'missing_reflection', 'relay_mismatch',
   'reflection_delay', 'reflection_absent', 'reflection_independent', 'avatar_mannequin', 'avatar_double', 'avatar_shadow', 'radio_signal',
   'metro_train', 'metro_destination', 'metro_signal', 'metro_tracks', 'clinic_bed', 'clinic_monitor', 'clinic_curtain', 'clinic_wheelchair',
   'ceiling_lower', 'wall_pulse', 'luggage_breath', 'curtain_breath', 'clinic_bed_count', 'metro_shadow_train', 'paired_arrow', 'paired_clock',
@@ -126,7 +127,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   let doubleAvatar = createInspector(selfIdentity, { nameplate: false });
   scene.add(selfAvatar.root, reflectionAvatar.root, doubleAvatar.root);
   reflectionAvatar.root.visible = false; doubleAvatar.root.visible = false;
-  const poseHistory: { time: number; pose: ScenePose; speed: number; phase: number; talking: boolean }[] = [];
+  const poseHistory: { time: number; pose: ScenePose; speed: number; heading: number; phase: number; talking: boolean }[] = [];
   let selfPhase = 0;
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = .025;
@@ -344,8 +345,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     for (const y of [.11, .96, 1.09, 3.35]) box(.09, .045, 28, side * 3.65, y, -2, mats.brass);
     box(.12, .12, 28, side * 3.66, 3.43, -2, mats.wood);
     for (let z = -15.5; z < 12; z += 1.4) {
-      box(.035, .81, .035, side * 3.64, .53, z, mats.brass);
-      box(.055, 2.19, .11, side * 3.65, 2.23, z, mats.stone);
+      box(.035, .81, .035, side * 3.64, .53, z, mats.brass).userData.post = true;
+      box(.055, 2.19, .11, side * 3.65, 2.23, z, mats.stone).userData.post = true;
     }
   }
   for (let z = -14.3; z <= 10; z += 4.1) {
@@ -908,10 +909,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       if (geo.index) { const nonIndexed = geo.toNonIndexed(); geo.dispose(); geo = nonIndexed; }
       return geo.applyMatrix4(m.matrixWorld);
     });
+    let start = 0; const parts = copies.map((geo, i): ShellPart => { const count = geo.attributes.position.count, part = { start, count, post: batch[i].userData.post === true }; start += count; return part; });
     const merged = mergeGeometries(copies, false);
     copies.forEach(geo => geo.dispose());
     if (!merged) continue;
-    const combined = mesh(merged, material); combined.name = 'Batched architecture';
+    const combined = mesh(merged, material); combined.name = 'Batched architecture'; combined.userData.parts = parts;
     batch.forEach(m => { world.remove(m); m.geometry.dispose(); });
   }
 
@@ -1020,6 +1022,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     return location;
   }
   const presence = createPresenceModel(); scene.add(presence.root);
+  const corridor = createCorridorStretch([world, hotelLights]);
   /** Under 3.5 cm an object is smaller than about two shadow texels: it only costs a draw. */
   function trimShadows(root: THREE.Object3D) {
     root.traverse(object => {
@@ -1102,6 +1105,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     }
     for (const [key, object] of anomalyRoots) object.visible = effects.has(key);
     reflectedDoor.visible = false;
+    const longer = levelId === 'hotel' && effects.has('hall_stretch');
+    if (longer !== corridor.isActive()) { corridor.set(longer); poseHistory.length = 0; for (const peer of peers.values()) peer.group.position.z = corridor.z(peer.target.z); }
     updateEnvironment(elapsed - environmentStarted);
     updateWitnessVisibility();
     clockBody.visible = !effects.has('clock_missing');
@@ -1199,7 +1204,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       const p = item.pose || item;
       if (Number.isFinite(p.x) && Number.isFinite(p.z)) {
         peer.target = { x: THREE.MathUtils.clamp(p.x, -3.4, 3.4), y: 1.67, z: THREE.MathUtils.clamp(p.z, -15, 11.2), yaw: Number(p.yaw) || 0, pitch: Number(p.pitch) || 0 };
-        if (!peer.group.userData.placed) { peer.group.position.set(peer.target.x, 0, peer.target.z); peer.group.userData.placed = true; }
+        if (!peer.group.userData.placed) { peer.group.position.set(peer.target.x, 0, corridor.z(peer.target.z)); peer.group.userData.placed = true; }
       }
       peer.group.visible = item.connected !== false;
       peer.talking = item.talking === true;
@@ -1218,7 +1223,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       mannequin: selected && effects.has('avatar_mannequin'), badgeMissing: selected && effects.has('avatar_badge_missing'),
       heightOffset: selected && effects.has('avatar_height_offset'), handsSwap: selected && effects.has('avatar_hands_swap'),
       noContact: selected && effects.has('avatar_no_contact'),
-      visorTarget: selected && effects.has('avatar_visor_watch') ? new THREE.Vector3(local ? 2 * reflectingPlaneX - pose.x : pose.x, pose.y, pose.z) : undefined,
+      visorTarget: selected && effects.has('avatar_visor_watch') ? new THREE.Vector3(local ? 2 * reflectingPlaneX - pose.x : pose.x, pose.y, corridor.z(pose.z)) : undefined,
     };
   }
   function setIdentity(identity: InspectorIdentity) {
@@ -1257,7 +1262,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
       if (fits(pose.x + dx, pose.z)) pose.x += dx;
       if (fits(pose.x, pose.z + dz)) pose.z += dz;
       // No involuntary head bob: landmarks remain stable and camera sickness is reduced.
-      camera.position.set(pose.x, pose.y, pose.z); camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ');
+      camera.position.set(pose.x, pose.y, corridor.z(pose.z)); camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ');
     } else {
       camera.position.set(-1.64 + (cameraReduceMotion ? 0 : Math.sin(elapsed * .055) * .12), 1.67, 9.55);
       camera.lookAt(.30 + (cameraReduceMotion ? 0 : Math.sin(elapsed * .05) * .16), 1.70, -7.2);
@@ -1316,38 +1321,39 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     }
     updateEnvironment(elapsed - environmentStarted);
     updateWitnessVisibility();
-    const selfSpeed = active && dt > 0 ? Math.hypot(pose.x - oldX, pose.z - oldZ) / dt : 0;
-    selfAvatar.root.position.set(pose.x, 0, pose.z); selfAvatar.root.rotation.y = pose.yaw; selfAvatar.root.visible = active;
+    const selfSpeed = active && dt > 0 ? Math.hypot(pose.x - oldX, corridor.z(pose.z) - corridor.z(oldZ)) / dt : 0, selfHeading = headingOf(pose.x - oldX, pose.z - oldZ, pose.yaw);
+    selfAvatar.root.position.set(pose.x, 0, corridor.z(pose.z)); selfAvatar.root.rotation.y = pose.yaw; selfAvatar.root.visible = active;
     const connectedPeers = [...peers.values()].filter(peer => peer.group.visible).sort((a, b) => a.slot - b.slot);
-    selfPhase += strideRate(selfSpeed) * dt;
-    selfAvatar.animate({ time: elapsed, speed: selfSpeed, phase: selfPhase, talking, pitch: pose.pitch, ...avatarAnomalies(connectedPeers.length === 0, true), radioSignal: effects.has('radio_signal') });
+    selfPhase += pathOf(selfHeading).way * strideRate(selfSpeed) * dt;
+    selfAvatar.animate({ time: elapsed, speed: selfSpeed, heading: selfHeading, phase: selfPhase, talking, pitch: pose.pitch, ...avatarAnomalies(connectedPeers.length === 0, true), radioSignal: effects.has('radio_signal') });
     // Keep a full second of history without making its duration depend on refresh rate.
     if (active && dt > 0 && (!poseHistory.length || elapsed - poseHistory[poseHistory.length - 1].time >= 1 / 120)) {
-      poseHistory.push({ time: elapsed, pose: { ...pose }, speed: selfSpeed, phase: selfPhase, talking });
+      poseHistory.push({ time: elapsed, pose: { ...pose }, speed: selfSpeed, heading: selfHeading, phase: selfPhase, talking });
       while (poseHistory.length > 2 && poseHistory[1].time < elapsed - 1.15) poseHistory.shift();
       while (poseHistory.length > 180) poseHistory.shift();
     }
-    let remembered = { time: elapsed, pose: { ...pose }, speed: selfSpeed, phase: selfPhase, talking };
+    let remembered = { time: elapsed, pose: { ...pose }, speed: selfSpeed, heading: selfHeading, phase: selfPhase, talking };
     if (effects.has('reflection_delay') && poseHistory.length) {
       remembered = poseHistory[0];
       for (const sample of poseHistory) { if (sample.time <= elapsed - 1) remembered = sample; else break; }
     }
-    reflectionAvatar.root.position.set(remembered.pose.x, 0, remembered.pose.z); reflectionAvatar.root.rotation.y = remembered.pose.yaw;
+    reflectionAvatar.root.position.set(remembered.pose.x, 0, corridor.z(remembered.pose.z)); reflectionAvatar.root.rotation.y = remembered.pose.yaw;
     if (effects.has('reflection_seated')) { reflectionAvatar.root.position.set(2.05, 0, 4.40); reflectionAvatar.root.rotation.y = -Math.PI / 2; }
-    reflectionAvatar.animate({ time: effects.has('reflection_delay') ? remembered.time : elapsed, speed: remembered.speed, phase: remembered.phase, talking: remembered.talking, pitch: remembered.pose.pitch, independent: effects.has('reflection_independent'), seated: effects.has('reflection_seated'), badgeCode: effects.has('reflection_badge_code') ? String((Math.abs(selfIdentity.slot) + 1) % 4 + 1).padStart(2, '0') : undefined });
+    reflectionAvatar.animate({ time: effects.has('reflection_delay') ? remembered.time : elapsed, speed: remembered.speed, heading: remembered.heading, phase: remembered.phase, talking: remembered.talking, pitch: remembered.pose.pitch, independent: effects.has('reflection_independent'), seated: effects.has('reflection_seated'), badgeCode: effects.has('reflection_badge_code') ? String((Math.abs(selfIdentity.slot) + 1) % 4 + 1).padStart(2, '0') : undefined });
     reflectionAvatar.root.visible = false;
     doubleAvatar.root.position.set(-1.15, 0, -4.8); doubleAvatar.root.rotation.y = Math.atan2(-(pose.x + 1.15), -(pose.z + 4.8));
     doubleAvatar.root.visible = active && effects.has('avatar_double'); doubleAvatar.animate({ time: elapsed, speed: 0 });
     for (const peer of peers.values()) {
       const before = peer.group.position.clone();
-      peer.group.position.lerp(new THREE.Vector3(peer.target.x, peer.group.position.y, peer.target.z), 1 - Math.exp(-dt * 12));
+      peer.group.position.lerp(new THREE.Vector3(peer.target.x, peer.group.position.y, corridor.z(peer.target.z)), 1 - Math.exp(-dt * 12));
       const delta = Math.atan2(Math.sin(peer.target.yaw - peer.group.rotation.y), Math.cos(peer.target.yaw - peer.group.rotation.y));
       peer.group.rotation.y += delta * (1 - Math.exp(-dt * 12));
+      const heading = headingOf(peer.group.position.x - before.x, peer.group.position.z - before.z, peer.group.rotation.y);
       const speed = dt > 0 ? before.distanceTo(peer.group.position) / dt : 0;
       // Hysteresis: a colleague standing at the limit never alternates between two meshes.
       const away = Math.hypot(peer.group.position.x - camera.position.x, peer.group.position.z - camera.position.z);
       peer.model.setFarDetail(away > (peer.model.isFarDetail() ? 8 : 9.5));
-      peer.model.animate({ time: elapsed, speed, talking: peer.talking, pitch: peer.target.pitch, ...avatarAnomalies(peer === connectedPeers[0]) });
+      peer.model.animate({ time: elapsed, speed, heading, talking: peer.talking, pitch: peer.target.pitch, ...avatarAnomalies(peer === connectedPeers[0]) });
     }
     shadowWorld.update(dt,selfIdentity.id,[{id:selfIdentity.id,x:pose.x,z:pose.z,yaw:pose.yaw,talking},...motionPeers.map(p=>({id:p.id,x:p.pose.x,z:p.pose.z,yaw:p.pose.yaw,connected:p.connected,talking:peers.get(p.id)?.talking}))],
       [selfAvatar,...[...peers.values()].map(p=>p.model)],active&&observationActive,sharedMotion,!sharedMotion||motionSnapshotAge<1.75);
@@ -1416,6 +1422,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
   }
   function dispose() {
     if (disposed) return; disposed = true; alive = false; graphicsAvailable = false;
+    corridor.dispose();
     scene.remove(presence.root); presence.dispose();
     canvas.removeEventListener?.('webglcontextlost', onContextLost);
     canvas.removeEventListener?.('webglcontextrestored', onContextRestored);
@@ -1485,7 +1492,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: {
     setInspectionRoster(members: InspectionMember[] | null) { inspectionRoster = members?.map(member => ({ ...member })) ?? null; updateInspectionRoster(); },
     setTalking(next: boolean) { talking = !!next; },
     capturePhoto,
-    setPresence(next: PublicPresence | null) { presence.set(phase === 'inspect' ? next : null); },
+    setPresence(next: PublicPresence | null) { presence.set(phase === 'inspect' && next ? { ...next, z: corridor.z(next.z) } : null); },
     setQuality,
     /** 0 = direct rendering. Comfort setting only: every clue is authored to be readable without it. */
     setPostEffects(intensity: number) { postFx.set({ intensity }); },
