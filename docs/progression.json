@@ -1,0 +1,9 @@
+{
+  "schema": "parallaxe-progression-v1",
+  "regle": "Fiches du registre historique construites depuis. Une fiche n’entre ici que si son action est jouable ou observable dans le code ; un essai humain ou matériel reste compté à part.",
+  "lots": [
+    { "nom": "Avant décembre", "fiches": { "K14": "test:accessibility", "SES-10": "test:session-actions", "REL-02": "docs/SOURCE_RECONCILIATION_2026-10-29.md", "Z12": "test:observatory", "N07": "test:browser-records" } },
+    { "nom": "Météo", "fiches": { "Z13": "test:weather", "P29": "test:weather", "N08": "test:records", "N09": "test:records", "P30": "test:records", "CONT-02": "test:weather" } },
+    { "nom": "Bible", "fiches": { "L18": "test:modes", "L19": "test:modes", "P22": "test:modes", "C15": "test:modes", "R25": "test:comfort", "L20": "test:modes", "P24": "test:modes", "N10": "test:modes", "S17": "test:modes", "H18": "test:comfort", "S10": "test:comfort", "S12": "test:comfort", "Z14": "test:browser-modes", "A21": "test:comfort", "A22": "test:comfort", "A26": "test:scene", "A32": "test:scene", "K23": "test:comfort", "K24": "test:comfort" } }
+  ]
+}

@@ -13,9 +13,9 @@ const {MISSION_NOTES,missionNote,missionDebrief,readFieldNotes,keepMissionNote,s
 const storage=()=>{const values=new Map();return {values,getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};};
 const ending={phase:'won',mode:'campaign',levelId:'clinic',stage:2,streak:9,correctTotal:9,strikes:0,loop:9};
 
-test('each of the five actual locations has exactly one unique original note',()=>{
+test('each of the six actual locations has exactly one unique original note',()=>{
  assert.deepEqual([...MISSION_NOTES.map(n=>n.levelId)].sort(),[...SELECTABLE_LEVELS].sort());
- assert.equal(new Set(MISSION_NOTES.map(n=>n.id)).size,5);
+ assert.equal(new Set(MISSION_NOTES.map(n=>n.id)).size,6);
  for(const level of SELECTABLE_LEVELS){const n=missionNote(level);assert.equal(n.levelId,level);assert.equal(n.paragraphs.length,3);assert.ok(n.title&&n.source);assert.ok(n.paragraphs.every(p=>p.length>40&&p.length<360));}
 });
 test('unknown or prototype-like level values cannot expose a dossier',()=>{
@@ -45,7 +45,7 @@ test('note persistence is bounded and never transports identity, consent or anom
  assert.doesNotMatch(text,/seed|token|name|consent|anomaly/);
 });
 test('malformed or foreign local data is discarded without throwing',()=>{
- for(const raw of [null,{},'{','null','[]','1',JSON.stringify({format:'other',ids:['SC-01']}),'x'.repeat(4097),JSON.stringify({format:FIELD_NOTES_FORMAT,ids:Array(6).fill('SC-01')})])assert.deepEqual(readFieldNotes(raw),[]);
+ for(const raw of [null,{},'{','null','[]','1',JSON.stringify({format:'other',ids:['SC-01']}),'x'.repeat(4097),JSON.stringify({format:FIELD_NOTES_FORMAT,ids:Array(7).fill('SC-01')})])assert.deepEqual(readFieldNotes(raw),[]);
 });
 test('unknown and inherited IDs never unlock documents',()=>{
  assert.deepEqual(readFieldNotes(JSON.stringify({format:FIELD_NOTES_FORMAT,ids:['constructor','SC-01','SC-01',{},'__proto__']})),['SC-01']);

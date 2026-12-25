@@ -1,0 +1,33 @@
+{
+  "schema": "parallaxe-reprise-equipe-v1",
+  "date": "2026-12-22",
+  "base_commit": "eacaaa5fc5cb3b61e796b50fee6ea8dd5c016845",
+  "workstream_csv": "docs/CHANTIERS_EQUIPE_20261222.csv",
+  "qa": "docs/QA_EQUIPE_20261222.md",
+  "workbook_regenerated": false,
+  "runtime": 119,
+  "remaining": 1,
+  "items": 600,
+  "updates": {
+    "W08": {
+      "etat": "hall_stretch entièrement construit, hors tirage. Essai de confort guidé disponible dans Paramètres.",
+      "prochaine_recette": "Faire passer l’essai à au moins une personne, lire son relevé (gêne, passage jugé plus long), puis décider de la mise au tirage.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:modes ; npm run test:scene ; npm run test:browser-modes ; docs/QA_EQUIPE_20261222.md"
+    },
+    "W09": {
+      "etat": "Gants articulés qui tiennent vraiment le talkie, visage modelé, bottes et chevilles, marche à deux segments sans glissement, clignement et respiration. Tout est calculé par le code : ni sculpt, ni peau pondérée, ni capture de mouvement. Marche arrière, latérale et diagonale ; bouche animée pendant l’émission, sans lien avec la voix réelle.",
+      "prochaine_recette": "Faire regarder un équipier qui recule, se décale et parle, de près et dans un miroir ; relever ce qui gêne avant de commander un modèle sculpté.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:modes ; npm run test:scene ; npm run test:browser-modes ; docs/QA_EQUIPE_20261222.md"
+    },
+    "W20": {
+      "etat": "Salle finale parcourable seul ou en équipe : corps, tenues et lectures partagés.",
+      "prochaine_recette": "Parcourir la salle à deux ou plus sur deux appareils réels.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:modes ; npm run test:scene ; npm run test:browser-modes ; docs/QA_EQUIPE_20261222.md"
+    },
+    "W26": {
+      "etat": "Salle finale parcourue à plusieurs après une vraie traversée dans deux navigateurs ; lectures mises en commun, un équipier sans consignes peut rejoindre.",
+      "prochaine_recette": "Faire jouer la traversée et la salle finale à deux personnes ; décider si le talkie doit rester ouvert dans la salle.",
+      "preuves_disponibles": "npm run test:comfort ; npm run test:modes ; npm run test:scene ; npm run test:browser-modes ; docs/QA_EQUIPE_20261222.md"
+    }
+  }
+}

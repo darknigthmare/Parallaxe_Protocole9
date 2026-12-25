@@ -29,6 +29,11 @@ export const MISSION_NOTES:readonly MissionNote[]=[
     'Le télescope n’a pas été déplacé. Les volets de la baie se commandent depuis la galerie ; leur mouvement appartient à toute l’équipe, même lorsque les témoignages sur le ciel divergent.',
     'Le premier relevé décrit un relief nocturne. Le personnel a refusé d’en faire une carte définitive : une fenêtre donne un point de vue, pas une garantie sur ce qui se trouve derrière.',
     'Attendez que les volets soient complètement ouverts avant de comparer. Une baie fermée ne donne aucune information sur l’horizon.'
+  ]},
+  {id:'AR-01',levelId:'archives',title:'Le classement des désaccords',source:'Copie de consigne · dépôt d’archives',paragraphs:[
+    'Le puits n’a jamais été couvert. La pluie entre, le bassin déborde vers les drains et l’eau revient au même repère. Le service relève sa force à chaque garde : c’est une observation commune, pas un témoignage.',
+    'Deux feuilles décrivent le même tableau à la même heure. On nous a demandé laquelle classer. Nous avons ouvert un dossier pour les désaccords, avec la même cote que les autres.',
+    'Une date ou un tampon ne prouve rien lu seul. Comparez-le avec ce que votre équipe lit pendant le même passage, puis refermez le dossier.'
   ]}
 ];
 const noteById=new Map(MISSION_NOTES.map(note=>[note.id,note]));
@@ -40,7 +45,7 @@ export function readFieldNotes(raw:unknown):string[]{
   if(typeof raw!=='string'||raw.length>4096)return [];
   try{
     const data=JSON.parse(raw);
-    if(!data||Array.isArray(data)||data.format!==FIELD_NOTES_FORMAT||!Array.isArray(data.ids)||data.ids.length>5)return [];
+    if(!data||Array.isArray(data)||data.format!==FIELD_NOTES_FORMAT||!Array.isArray(data.ids)||data.ids.length>MISSION_NOTES.length)return [];
     const ids=new Set(data.ids.filter((id:unknown)=>typeof id==='string'&&noteById.has(id)));
     return MISSION_NOTES.filter(note=>ids.has(note.id)).map(note=>note.id);
   }catch{return [];}
@@ -66,7 +71,8 @@ const exitLines:Record<LevelId,string>={
   metro:'Le dernier compte rendu rejoint le registre de régulation. Votre sortie ne dépendait pas de l’arrivée d’un train, mais des neuf diagnostics du terminus.',
   clinic:'Le registre de l’aile blanche est refermé. Aucun patient n’a été ajouté à la liste ; seules vos neuf validations y figurent.',
   cabin:'Vous laissez la table comme vous l’avez trouvée. Le contrôle de cette annexe est terminé : neuf validations, toutes obtenues au chalet.',
-  observatory:'Le dernier relevé est classé avec les précédents. Les volets ne désignent pas la vérité : les neuf diagnostics de la galerie sont maintenant certifiés.'
+  observatory:'Le dernier relevé est classé avec les précédents. Les volets ne désignent pas la vérité : les neuf diagnostics de la galerie sont maintenant certifiés.',
+  archives:'Votre relevé reçoit une cote et rejoint les rayonnages. Les deux feuilles contradictoires restent ensemble ; vos neuf diagnostics du dépôt sont certifiés.'
 };
 /** Only already-public terminal counters select the text. No inferred trust score or secret ending. */
 export function missionDebrief(input:DebriefInput):MissionDebrief|null{
@@ -74,7 +80,7 @@ export function missionDebrief(input:DebriefInput):MissionDebrief|null{
   if(!isLevelId(input.levelId)||(input.mode!=='campaign'&&input.mode!=='single'))return null;
   if([input.strikes,input.loop,input.streak,input.correctTotal,input.stage].some(n=>!Number.isSafeInteger(n)||n<0||n>100000))return null;
   const won=input.phase==='won';
-  const route=input.mode==='campaign'?'Saint-Clair → Terminus 09 → Aile blanche':({hotel:'Saint-Clair',metro:'Terminus 09',clinic:'Aile blanche',cabin:'Chalet',observatory:'Observatoire 09'}[input.levelId]);
+  const route=input.mode==='campaign'?'Saint-Clair → Terminus 09 → Aile blanche':({hotel:'Saint-Clair',metro:'Terminus 09',clinic:'Aile blanche',cabin:'Chalet',observatory:'Observatoire 09',archives:'Dépôt d’archives'}[input.levelId]);
   const heading=won?'Transmission de sortie':'Transmission de relève';
   const first=won?(input.mode==='campaign'?'Saint-Clair, Terminus 09, Aile blanche : les trois secteurs sont certifiés. Les pages ne racontent pas toutes le même lieu ; elles portent pourtant neuf diagnostics communs.':exitLines[input.levelId])
     :input.mode==='campaign'?`La tolérance du protocole est épuisée. ${input.stage} secteur${input.stage>1?'s':''} avai${input.stage>1?'ent':'t'} été certifié${input.stage>1?'s':''} avant cette interruption. Une nouvelle partie commencera une nouvelle traversée.`:'La série de cette annexe est interrompue. Une nouvelle partie repartira de la référence et de zéro validation.';
@@ -84,4 +90,19 @@ export function missionDebrief(input:DebriefInput):MissionDebrief|null{
   return {epilogue,id:`${input.mode}-${input.levelId}-${won?(input.strikes===0?'clear':'recovered'):'interrupted'}`,heading,route,
     paragraphs:[first,second,'Les anomalies déjà découvertes et les consignes que vous avez conservées restent consultables dans les Archives, sur cet appareil.'],
     validated:input.correctTotal,attempts:input.loop,errors:input.strikes};
+}
+
+export type EpilogueId='concordance'|'dossier'|'witness';
+/** Stated in the archives before any ending is obtained: no hidden score decides. */
+export const EPILOGUES:readonly Readonly<{id:EpilogueId;title:string;condition:string}>[]=[
+  {id:'concordance',title:'Concordance',condition:'Terminer la traversée des trois secteurs sans diagnostic erroné.'},
+  {id:'dossier',title:'Dossier 09',condition:'Terminer la traversée après avoir conservé les consignes SC-01, T9-01 et AB-01.'},
+  {id:'witness',title:'Dernier témoin',condition:'Terminer la traversée en coopération, toute l’équipe encore en liaison au dernier diagnostic.'},
+];
+/** `team` is the public roster at the end; anybody disconnected keeps the cabin closed. */
+export function availableEpilogues(debrief:MissionDebrief|null,mode:GameMode,notes:readonly string[],team:readonly {connected?:boolean}[]=[]):EpilogueId[]{
+  if(!debrief||mode!=='campaign'||debrief.id.endsWith('-interrupted'))return [];
+  return EPILOGUES.map(e=>e.id).filter(id=>id==='concordance'?debrief.epilogue==='concordance'
+    :id==='dossier'?['SC-01','T9-01','AB-01'].every(note=>notes.includes(note))
+    :team.length>=2&&team.every(p=>p.connected!==false));
 }

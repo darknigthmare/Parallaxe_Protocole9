@@ -1,10 +1,25 @@
 import * as THREE from 'three';
 
+export type WalkPose = {x: number; z: number; yaw: number; pitch: number};
+/** Another inspector walking in the same final hall. Public data only. */
+export type CrewMember = {id: string; name: string; slot: number; outfit: number; talking: boolean; at: WalkPose};
 export interface ConcordanceScene {
+  crew?(members: readonly CrewMember[]): void;
   render(progress: number): void;
+  /** Free walk, only for a room which provides one. Returns the witness in front of the eye, or -1. */
+  walk?(eye: WalkPose): number;
   resize(width: number, height: number, pixelRatio?: number): void;
   dispose(): void;
 }
+
+/** A closing room only knows a 0..1 position in its film and the shape of the picture. */
+export type FilmRoom = {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera;
+  pose(progress: number, aspect: number): void; dispose(): void;
+  walk?(eye: WalkPose, aspect: number): number;
+  crew?(members: readonly CrewMember[]): void;
+  pages?: THREE.Mesh[]; witnesses?: THREE.MeshStandardMaterial[]; labels?: THREE.Mesh[]; objects?: THREE.Group[];
+};
 
 const sheetWidth = .48;
 const sheetDepth = .68;
@@ -291,10 +306,11 @@ export function buildConcordanceRoom() {
   }
 }
 
-export function createConcordanceScene(canvas: HTMLCanvasElement): ConcordanceScene {
+export function createConcordanceScene(canvas: HTMLCanvasElement, build: () => FilmRoom = buildConcordanceRoom): ConcordanceScene {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: false});
-  let room: ReturnType<typeof buildConcordanceRoom> | undefined;
+  let room: FilmRoom | undefined;
   let progress = 0;
+  let walking: WalkPose | null = null;
   let aspect = 1;
   let disposed = false;
   function dispose() {
@@ -306,15 +322,22 @@ export function createConcordanceScene(canvas: HTMLCanvasElement): ConcordanceSc
   }
   function render(next: number) {
     if (disposed || !room) return;
-    progress = next;
+    progress = next; walking = null;
     room.pose(progress, aspect);
     renderer.render(room.scene, room.camera);
+  }
+  function walk(eye: WalkPose) {
+    if (disposed || !room?.walk) return -1;
+    walking = eye;
+    const seen = room.walk(eye, aspect);
+    renderer.render(room.scene, room.camera);
+    return seen;
   }
   function resize(width: number, height: number, pixelRatio = window.devicePixelRatio) {
     if (disposed || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
     aspect = width / height;
     renderer.setDrawingBufferSize(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), THREE.MathUtils.clamp(Number.isFinite(pixelRatio) ? pixelRatio : 1, .5, 1.5));
-    render(progress);
+    if (walking) walk(walking); else render(progress);
   }
   try {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -324,9 +347,9 @@ export function createConcordanceScene(canvas: HTMLCanvasElement): ConcordanceSc
     // The daylight, mullions and furniture are fixed. A paper is only 5 mm tall.
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    room = buildConcordanceRoom();
+    room = build();
     resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
-    return {render, resize, dispose};
+    return {render, walk, crew: members => { if (!disposed) room?.crew?.(members); }, resize, dispose};
   } catch (error) {
     dispose();
     throw error;

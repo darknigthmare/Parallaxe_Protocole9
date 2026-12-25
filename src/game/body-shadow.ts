@@ -52,6 +52,7 @@ export function createBodyShadow(source: InspectorModel) {
       pair.copy.position.copy(pair.source.position);pair.copy.quaternion.copy(pair.source.quaternion);
       pair.copy.scale.copy(pair.source.scale);pair.copy.visible=pair.source.visible;
       const mesh=pair.source as THREE.Mesh;
+      if(mesh.morphTargetInfluences)(pair.copy as THREE.Mesh).morphTargetInfluences!.splice(0,Infinity,...mesh.morphTargetInfluences);
       if(mesh.isMesh&&!originalCasting.has(mesh)){originalCasting.set(mesh,mesh.castShadow);mesh.castShadow=false;}
     }
     if(savedContact===null)savedContact=source.contactShadow.visible;

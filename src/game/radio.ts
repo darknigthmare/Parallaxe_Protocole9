@@ -4,9 +4,15 @@ export {profileForEffects,getProbePattern,getRadioReferenceCaption,radioReferenc
 export type {RadioProfile,RadioEvidenceContext,RadioProbeEvidence} from './radio-evidence';
 
 export type RadioStatus={enabled:boolean;microphone:boolean;talking:boolean;secure:boolean;supported:boolean;micLevel:number;error:string|null;caption:string;probeActive:boolean;peers:{id:string;state:string;talking:boolean;signalingState:string;iceGatheringState:string;iceConnectionState:string;localDescription:boolean;remoteDescription:boolean;localCandidateCount:number;remoteCandidateCount:number}[]};
-export type RadioPeer={id:string;connected:boolean;radioEnabled?:boolean;radioEpoch?:string;talking?:boolean};
+export type RadioPeer={id:string;connected:boolean;radioEnabled?:boolean;radioEpoch?:string;talking?:boolean;channel?:'team'|'near';pose?:{x:number;z:number}};
 export type RadioFrame={players:RadioPeer[];radioInbox?:RadioSignal[];serverTime?:number};
 export type RadioOptions={selfId:string;send:(action:string,payload:Record<string,unknown>)=>Promise<unknown>;onState:(state:RadioStatus)=>void;iceServers?:RTCIceServer[]};
+/** R25 — team channel is always complete; the local channel fades between 2 m and 9 m. Text stays common. */
+export function channelGain(speaker:RadioPeer|undefined,listener:RadioPeer|undefined):number{
+  if(speaker?.channel!=='near'||!speaker.pose||!listener?.pose)return 1;
+  const d=Math.hypot(speaker.pose.x-listener.pose.x,speaker.pose.z-listener.pose.z);
+  return Number.isFinite(d)?Math.min(1,Math.max(0,(9-d)/7))**1.5:1;
+}
 export function isPolitePeer(selfId:string,otherId:string):boolean{return selfId>otherId;}
 
 type Receiver={source:MediaStreamAudioSourceNode;high:BiquadFilterNode;low:BiquadFilterNode;compressor:DynamicsCompressorNode;shape:WaveShaperNode;mod:GainNode;osc:OscillatorNode;depth:GainNode;gate:GainNode;dry:GainNode;delay:DelayNode;wet:GainNode;feedback:GainNode;noise:AudioBufferSourceNode;noiseGain:GainNode;mix:GainNode;pan:StereoPannerNode;reverb:ConvolverNode;roomWet:GainNode};
@@ -298,7 +304,7 @@ export class RadioClient {
   }
   private tick(){
     if(this.analyser&&this.microphone){const samples=new Uint8Array(this.analyser.frequencyBinCount);this.analyser.getByteTimeDomainData(samples);this.micLevel=Math.min(1,Math.sqrt(samples.reduce((sum,v)=>sum+((v-128)/128)**2,0)/samples.length)*4);}else this.micLevel=0;
-    if(this.ctx)for(const peer of this.peers.values())if(peer.receiver)peer.receiver.gate.gain.setTargetAtTime(this.profile==='chop'&&Date.now()%850<260?0:0.95,this.ctx.currentTime,0.015);
+    if(this.ctx)for(const peer of this.peers.values())if(peer.receiver)peer.receiver.gate.gain.setTargetAtTime((this.profile==='chop'&&Date.now()%850<260?0:0.95)*channelGain(this.frame.players.find(p=>p.id===peer.id),this.frame.players.find(p=>p.id===this.options.selfId)),this.ctx.currentTime,0.015);
     this.emit();
   }
   private trackTransient(source:AudioScheduledSourceNode,nodes:AudioNode[]):void{

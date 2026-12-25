@@ -1,0 +1,51 @@
+/* Optional team rules, service record and comfort settings. */
+.team-rules{margin:22px 0;border:1px solid #81946d38;padding:14px 18px}
+.team-rules summary{cursor:pointer;font-size:13px;color:#cbd6bc}
+.team-rules summary span{font-size:11px;color:var(--gold);margin-left:8px}
+.active-rules{font-size:12px;color:#a9b89c;margin:14px 0}.active-rules strong{color:var(--gold);font-weight:500}
+.outfit-picker{border:0;padding:0;margin:22px 0}.outfit-picker legend{font-size:9px;letter-spacing:.14em;color:#91a285;margin-bottom:10px}
+.outfit-picker>div{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.outfit-picker button{display:grid;grid-template-columns:16px 1fr;gap:3px 9px;text-align:left;border:1px solid #81946d38;padding:11px;align-content:start}
+.outfit-picker button.selected{border-color:var(--gold);background:#c9be9112}
+.outfit-picker strong{font-size:12px;font-weight:500;color:#cbd6bc}.outfit-picker small{grid-column:2;font-size:10px;line-height:1.45;color:#92a386}
+.swatch{width:14px;height:14px;border-radius:50%;border:2px solid #98bbb1;background:#c49a45}
+.swatch-1{background:#2f3f58;border-color:#a9b8cc}.swatch-2{background:#7a5a2c;border-color:#e0c27a}.swatch-3{background:#7f9490;border-color:#e3eae2}.swatch-4{background:#4c4a6e;border-color:#c6b9e0}.swatch-5{background:#5c4a38;border-color:#b7a889}
+.presence-hud{position:absolute;z-index:4;top:142px;left:50%;transform:translateX(-50%);width:max-content;max-width:86vw;display:grid;gap:5px;text-align:center;padding:10px 18px;background:#1c140bdb;border:1px solid #ff9b3d77;color:#f3dcc0;pointer-events:none}
+.presence-hud strong{font-size:10px;letter-spacing:.16em;color:#ffb066;font-weight:500}.presence-hud span{font-size:13px}
+.presence-hud i{display:block;height:3px;background:#ffffff22}.presence-hud i b{display:block;height:100%;background:#8fd6c0}
+.presence-hud.watched{border-color:#8fd6c0;background:#0c1a17db}.presence-hud.watched strong{color:#8fd6c0}
+.building-line span{font-size:9px;letter-spacing:.18em;color:#a5b594}.building-line p{font-family:Georgia,serif;font-style:italic;font-size:calc(15px * var(--caption-scale,1));line-height:1.55;color:#dfe5d2;margin:6px 0 0}
+.building-line{margin:0 0 22px}.building-line.overlay{position:absolute;z-index:3;left:50%;bottom:185px;transform:translateX(-50%);width:min(520px,82vw);margin:0;text-align:center;padding:12px 18px;background:#0a120ecc;pointer-events:none}
+.second-case{border-top:1px solid #a1b78e26;margin-top:12px;padding-top:14px;display:grid;gap:7px}.second-case>span{font-size:8px;letter-spacing:.18em;color:#a5b594}.second-case p{font-size:12px;line-height:1.6;color:#a9b89c}
+.proof-photos{margin:0 0 22px;text-align:left}.proof-photos h3{font-size:13px;font-weight:500;color:#cbd6bc;margin-bottom:10px}
+.proof-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px}
+.proof-photo{margin:0}.proof-photo img{display:block;width:100%;height:auto;border:1px solid #a1b78e40}.proof-photo figcaption{font-size:11px;line-height:1.5;color:#a9b89c;margin-top:6px}.proof-photo strong{color:#dbe4cf;font-weight:500}
+.service-record{border-bottom:1px solid #9eae8630;padding-bottom:18px;margin:24px 0}.service-record>h3{font-size:16px;font-weight:500;color:#dbe4cf;margin:18px 0 6px}
+.service-record details{margin:12px 0}.service-record summary{cursor:pointer;font-size:12px;color:var(--gold)}
+.case-list{padding-left:18px;font-size:12px;line-height:1.7;color:#b5c4a6}.case-list small{display:block;color:#92a386}
+.channel-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.channel-choice button{text-align:left;border:1px solid #81946d38;padding:12px;display:grid;gap:4px}.channel-choice strong{font-size:12px;font-weight:500}.channel-choice span{font-size:11px;color:#92a386}.channel-choice .selected{border-color:var(--gold)}
+/* The invitation used to touch the talk button by three pixels. */
+@media(min-width:1101px){.capture-prompt{bottom:140px}}
+.toggle-row input[type=checkbox]{flex:none;width:18px;height:18px}
+.radio-hud:has(.channel-switch){display:flex;gap:8px;white-space:nowrap}
+.hall-walk{position:relative}.concordance-film:has(.hall-walk){position:relative}
+.hall-surface{position:absolute;left:0;right:0;bottom:100%;aspect-ratio:16/9;cursor:grab;touch-action:none}.hall-surface:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.hall-walk>p{min-height:3.2em;padding:14px 0 4px;font-family:Georgia,serif;font-size:calc(15px * var(--caption-scale,1));line-height:1.55;color:#dfe5d2}
+/* K24 — zoom keeps the original layout and grows text and targets together. */
+.modal-panel,.result-panel,.lobby-content,.game-header,.field-info,.field-actions,.presence-hud,.building-line.overlay,.target-label,.reference-banner,.inspection-hint{zoom:var(--ui-scale,1)}
+.modal-panel{max-height:calc((100dvh - 56px) / var(--ui-scale,1))}
+.high-contrast{--ink:#fff;--muted:#e2e6dd;--dim:#cfd6c8;--gold:#ffe680;--gold-bright:#fff0a8;--line:#ffffff80}
+.high-contrast .modal-panel,.high-contrast .field-info,.high-contrast .result-overlay,.high-contrast .presence-hud,.high-contrast .building-line.overlay,.high-contrast .reference-banner,.high-contrast .acoustic-caption,.high-contrast .inspection-hint{background:#050807}
+.high-contrast .field-info{padding:12px}
+.high-contrast :is(.modal-panel,.result-panel,.field-info,.game-header,.lobby-screen,.menu-secondary,.controls-line,.menu-footer,.presence-hud,.building-line,.acoustic-caption,.inspection-hint) :is(p,span,small,h2,h3,strong,summary,figcaption,li,b):not(.solid-button *,.diagnostic-button *,.primary-action *){color:#fff}
+.high-contrast :is(.modal-panel,.result-panel) :is(.eyebrow,.selected strong){color:#ffe680}
+.high-contrast :is(button,input,select,.toggle-row,.setting-row){border-color:#ffffff8c}
+@media(max-width:1100px){.radio-hud:has(.channel-switch){flex-direction:column;align-items:flex-end}}
+@media(max-width:600px){.outfit-picker>div{grid-template-columns:1fr 1fr}.presence-hud{top:150px}.building-line.overlay{bottom:240px}}
+/* Comfort trial: only the corridor, the instructions and a way out. */
+.in-trial .game-header,.in-trial .field-info,.in-trial .field-actions,.in-trial .radio-hud,.in-trial .controls-line,.in-trial .target-label,.in-trial .acoustic-caption{display:none}
+.trial-panel{position:absolute;z-index:4;top:24px;left:50%;transform:translateX(-50%);width:min(430px,88vw);padding:14px 18px;text-align:center;background:#0a120ee0;border:1px solid #ffffff26;zoom:var(--ui-scale,1)}
+.trial-panel strong{font-size:11px;letter-spacing:.14em;color:var(--gold)}.trial-panel p{margin:8px 0 12px}.trial-panel div{display:flex;gap:10px;justify-content:center}
+.trial-choices{border:0;padding:0;margin:18px 0;display:flex;flex-wrap:wrap;gap:8px}.trial-choices legend{margin-bottom:8px}.trial-choices [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.trial-report{white-space:pre-wrap;padding:14px;background:#0a120e;border:1px solid #ffffff26;font-size:13px;line-height:1.7}
+.high-contrast .trial-panel{background:#050807}

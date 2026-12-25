@@ -1,0 +1,79 @@
+{
+  "schema": "parallaxe-reprise-bible-v1",
+  "date": "2026-12-22",
+  "base_commit": "685864cbaefe5f053653c44ff08a3a1056da7bac",
+  "workstream_csv": "docs/CHANTIERS_BIBLE_20261222.csv",
+  "qa": "docs/QA_BIBLE_20261222.md",
+  "workbook_regenerated": false,
+  "runtime": 119,
+  "remaining": 1,
+  "items": 600,
+  "updates": {
+    "W01": {
+      "etat": "Canal d’équipe et canal de proximité au choix de l’équipe ; bouton manette du talkie remappable. Réception radio physique ouverte.",
+      "prochaine_recette": "Deux micros réels : passer d’un canal à l’autre, vérifier l’atténuation entre 2 et 9 m, puis le relâchement sur un bouton remappé.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W09": {
+      "etat": "Six tenues et détail réduit à distance pour le corps actuel. Rig final, sculpts et capture de mouvement toujours à produire.",
+      "prochaine_recette": "Réception croisée et miroir des six tenues ; vérifier que le passage au détail réduit ne se remarque pas.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W12": {
+      "etat": "Post-traitement réglable, relief des surfaces et détail réduit des coéquipiers éloignés. Coût GPU réel inconnu.",
+      "prochaine_recette": "Mesurer les six lieux aux trois qualités, effets d’image à 0 % puis 100 %, avec quatre inspecteurs, sur GPU réels.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W14": {
+      "etat": "Taille d’interface 100–140 %, contraste élevé, intensité des effets, mix adouci et manette remappable. Recette assistive ouverte.",
+      "prochaine_recette": "Faire lire et jouer une inspection avec interface à 140 % et contraste élevé ; essayer un lecteur d’écran et une manette adaptée.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W15": {
+      "etat": "Relief procédural, occlusion ambiante, halo et vignette bornés (A22 ; A19 et A28 restent partiels).",
+      "prochaine_recette": "Comparer les images sur écrans et GPU réels ; vérifier que chaque indice reste lisible effets actifs.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W20": {
+      "etat": "Salle finale parcourable depuis Dossier 09, neuf lampes à lire.",
+      "prochaine_recette": "Décider avec des joueurs si la salle doit devenir un vrai secteur en équipe.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W26": {
+      "etat": "Voix écrite du lieu, douze fragments, neuf répliques de témoins et dossiers de mission.",
+      "prochaine_recette": "Faire lire les textes à voix haute ; vérifier qu’aucun n’est pris pour un indice du passage.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    },
+    "W28": {
+      "etat": "Registre JSON et CSV à jour. Classeur Excel NON régénéré.",
+      "prochaine_recette": "Régénérer le classeur depuis ce registre dans un environnement équipé, puis le valider.",
+      "preuves_disponibles": "npm run test:modes ; npm run test:comfort ; npm run test:scene ; npm run test:browser-modes ; docs/QA_BIBLE_20261222.md"
+    }
+  },
+  "implemented_pending_human_reception": [
+    "A21",
+    "A22",
+    "A26",
+    "A32",
+    "C15",
+    "H18",
+    "K23",
+    "K24",
+    "L18",
+    "L19",
+    "L20",
+    "N10",
+    "P22",
+    "P24",
+    "R25",
+    "S10",
+    "S12",
+    "S17",
+    "Z14"
+  ],
+  "closed_by_this_delivery": 0,
+  "partial": {
+    "A19": "Relief procédural seulement ; pas de chaîne de textures complète.",
+    "A28": "Aucune texture 2K/4K produite."
+  }
+}

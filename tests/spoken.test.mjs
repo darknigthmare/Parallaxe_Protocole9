@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {stripTypeScriptTypes} from 'node:module';
 const dir=await mkdtemp(join(tmpdir(),'p9-spoken-'));
-for(const name of ['levels','catalog','rules','session','spoken-bank','spoken-pcm','spoken-timing','spoken-state','acoustic-state','acoustic-pcm','temporal-state']){
+for(const name of ['levels','catalog','rules','presence','session','spoken-bank','spoken-pcm','spoken-timing','spoken-state','acoustic-state','acoustic-pcm','temporal-state']){
  const s=stripTypeScriptTypes(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8'),{mode:'transform'}).replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");await writeFile(join(dir,name+'.mjs'),s);
 }
 const load=name=>import(pathToFileURL(join(dir,name+'.mjs')));

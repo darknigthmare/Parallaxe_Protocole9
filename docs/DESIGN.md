@@ -50,6 +50,15 @@ La campagne traverse **Saint-Clair → Terminus 09 → Aile blanche**. Chaque se
 
 La campagne ne demande donc pas neuf bonnes réponses sans interruption sur l’ensemble des lieux. Les paliers terminés restent acquis. Chaque erreur ajoute néanmoins une faute au total : **la troisième erreur termine une partie standard**. Le mode détendu supprime cette limite, en conservant la remise à zéro du secteur courant.
 
+### Règles supplémentaires
+
+Quatre règles au choix du responsable, toutes éteintes par défaut et affichées à chaque membre avant le départ. Sans elles, le tirage et le protocole d’origine sont inchangés.
+
+- **Double altération** : environ la moitié des passages anormaux d’un lieu portent deux altérations compatibles, chez deux témoins différents. Un seul diagnostic suffit. Les effets qui couvrent toute la pièce (panne, brouillard, lumière rouge, souffle) ne sont jamais combinés.
+- **Présence active** : une silhouette balisée, visible par tous, peut entrer pendant une inspection. Elle s’annonce, avance quand personne ne la regarde, s’arrête sous un regard et repart après 12 secondes de regard cumulées. Un contact ramène l’équipe à l’entrée et annule les votes, sans erreur. Ce n’est jamais l’anomalie.
+- **Photo de preuve** : une image de sa propre vue par passage, gardée sur l’appareil. Elle ne peut être montrée à l’équipe qu’après le verdict.
+- **Canal de proximité** : chacun choisit entre le canal d’équipe et un canal local qui s’efface entre 2 et 9 mètres. C’est un réglage d’écoute, pas une conversation secrète.
+
 ### Lieu au choix
 
 Le mode de lieu unique conserve la règle initiale : choisir un des quatre décors, obtenir neuf diagnostics corrects consécutifs, revenir à zéro après une erreur. Standard et détendu appliquent la même différence de limite d’erreurs que la campagne.
@@ -112,7 +121,11 @@ Le chalet accueille les anomalies communes compatibles de lumière, sortie, RELA
 
 ### Ce qui reste à produire
 
-L’observatoire côtier, le dépôt d’archives et la salle finale restent des extensions conçues. Chacune devra posséder architecture, référence, parcours et preuves propres. Le fait de figurer dans le classeur ne rend pas ces cartes accessibles dans la version livrée.
+L’observatoire côtier et le dépôt d’archives sont maintenant jouables en **Lieu au choix**, sans entrer dans la campagne. La salle finale se parcourt depuis **Dossier 09** : on y marche autour de la table et chaque lampe donne la réplique d’un témoin. En coopération, les équipiers s’y retrouvent et partagent leurs lectures ; quelqu’un déjà entré peut être rejoint sans les trois consignes. Elle reste sans diagnostic. Le couloir qui s’allonge (`hall_stretch`) est construit et essayable depuis les Paramètres, hors tirage.
+
+### Météo commune
+
+La météo change selon le salon, le lieu et le passage. Toute l’équipe voit la même ; elle n’est jamais une anomalie et ne dépend jamais du cas caché. À l’observatoire : ciel dégagé, nuages épars, brume ou averse au-dessus d’une mer animée. À Saint-Clair et au dépôt : bruine, pluie ou orage. Les éclairs restent lents et lointains, et disparaissent en mode confort. Limites et mesures : [QA météo](QA_METEO_20261222.md).
 
 ## 4. Talkies : vraie voix et anomalies vérifiables
 
@@ -180,7 +193,7 @@ Deux nouvelles preuves portent uniquement sur le reflet : posture assise tandis 
 
 La disparition collective de la v0.4.0 masque uniquement les autres inspecteurs dans la capture réfléchie ; le corps propre reste présent. Sans coéquipier présent, les deux mannequins témoins T1 et T2 restent visibles directement et normalement dans le miroir. Ils sont des repères hors équipe et ne changent ni le registre des joueurs ni le compteur. Les corps et les socles sont restaurés proprement après la capture.
 
-L’export v0.3.0 [inspecteur-parallaxe.glb](../public/models/inspecteur-parallaxe.glb) accompagne les sources : 53 990 triangles, 58 maillages, 12 nœuds articulés et trois clips (Marche, Radio, Salut). La relecture GLTFLoader vérifie les sommets et animations ; le [manifeste](../public/models/inspecteur-parallaxe.manifest.json) précise les dimensions et limites. Il s’agit de pièces rigides articulées, sans skinning ; les matériaux sont PBR de base et le lettrage du badge runtime n’est pas embarqué. Le fichier mesure 4 825 784 octets et son emprise est de 0,6853 × 1,7522 × 0,508 m. Le rendu GPU reste à contrôler. Les animations d’anomalies et états de jeu sont fournis dans les sources du runtime ; ils ne font pas partie des trois clips de base du GLB. Son manifeste identifie la version et l’empreinte du modèle source.
+L’export du 22 décembre 2026 [inspecteur-parallaxe.glb](../public/models/inspecteur-parallaxe.glb) accompagne les sources : 62 574 triangles, 52 maillages, 14 nœuds articulés, gants et paupières en cibles de forme et trois clips (Marche, Radio, Salut). La relecture GLTFLoader vérifie les sommets et animations ; le [manifeste](../public/models/inspecteur-parallaxe.manifest.json) précise les dimensions et limites. Il s’agit de pièces rigides articulées, sans skinning ; les matériaux sont PBR de base et le lettrage du badge runtime n’est pas embarqué. Le fichier mesure 7 967 520 octets et son emprise est de 0,776 × 1,7656 × 0,508 m. Le rendu GPU reste à contrôler. Les animations d’anomalies et états de jeu sont fournis dans les sources du runtime ; ils ne font pas partie des trois clips de base du GLB. Son manifeste identifie la version et l’empreinte du modèle source.
 
 Le roster, la connexion et les états d’autorisation demeurent fiables. Un faux corps appartient au décor fictionnel. Il ne doit pas ressembler à une perte de membre ou à une panne technique impossible à distinguer.
 
@@ -217,6 +230,10 @@ Pour chaque cible matérielle, publier configuration, résolution, profil, temps
 
 Les sources modifiables, exports, auteurs et licences doivent accompagner les futurs assets. La géométrie procédurale actuelle est conservée dans le dépôt. Un projet natif Unreal Engine, un installateur signé, une intégration Steam et les cinématiques finales constituent des lots distincts ; ils ne sont pas déduits de la présence de sources web ou d’une archive portable.
 
+### Image actuelle
+
+Les surfaces mates reçoivent un relief procédural ; textes, écrans, verres et sources lumineuses restent intacts. En qualité moyenne et haute s’ajoutent un halo et une vignette bornés, plus une occlusion de contact en haute qualité. L’exposition reste fixe pour ne pas masquer une panne de courant. Aucun grain, flou de mouvement ou scintillement. L’intensité se règle de 0 à 100 %. Les coéquipiers éloignés passent à un modèle allégé de même silhouette.
+
 ## 8. Réseau et robustesse
 
 Le serveur conserve la vérité, le score, les phases et la distribution des témoins. Les actions de salle utilisent un jeton de membre, une autorisation et des mutations concurrentes protégées. Les clients reçoivent leur seule perception avant le débrief. Le code de salle ne confère pas l’identité d’un autre inspecteur.
@@ -237,7 +254,9 @@ Les contrôles HTTP à quatre clients, tests de règles, tests radio et contrôl
 
 Le protocole considère les témoignages comme des fragments à rapprocher. Il demande des diagnostics de conformité, puis révèle progressivement que la séparation des perceptions est son véritable objet d’étude. Les inspecteurs restent ordinaires et désarmés ; leur compétence est de vérifier ensemble.
 
-La victoire actuelle produit un bilan. Trois dénouements étendus sont conçus : une salle de concordance au matin, un dossier d’équipe précédente et une cabine réunissant les objets décrits par chacun. Ils demandent scènes, assets, mise en scène et recette distinctes. Ils ne sont pas présentés comme cinématiques déjà livrées.
+La victoire produit un bilan. Trois dénouements s’ouvrent depuis celui de la campagne : **Concordance** (aucune erreur), **Dossier 09** (les consignes SC-01, T9-01 et AB-01 conservées) et **Dernier témoin** (au moins deux inspecteurs, tous connectés à la fin). Ils se cumulent. Leur réception par des joueurs reste à faire.
+
+Le lieu commente chaque passage par une ligne écrite, commune à l’équipe et sans indice. Douze fragments s’ouvrent après trois puis six diagnostics corrects par lieu. Une musique originale n’accompagne que l’accueil et les fins.
 
 Après les quinze ajouts de la version 0.4.0, les **24 concepts restants** se répartissent en sept ensembles de production. Le filtre de statut dans le classeur reste la référence pour savoir lesquels sont effectivement jouables.
 
@@ -251,7 +270,7 @@ Après les quinze ajouts de la version 0.4.0, les **24 concepts restants** se r�
 | Présences originales | 062–065, 067 | Silhouettes et animations propres, distance de comparaison, aucun blocage forcé |
 | Nouvelles architectures | 080 | Observatoire avec référence, circulation, lumière et assets distincts |
 
-Les prochains lots doivent être choisis selon leur valeur de coopération et les résultats des playtests. Les menaces actives et doubles anomalies attendent leurs règles de combinaison, indices précurseurs et issues sûres. Une collection cosmétique future ne doit pas donner un équipement révélant automatiquement la vérité.
+Les prochains lots doivent être choisis selon leur valeur de coopération et les résultats des playtests. Les menaces actives et doubles anomalies ont maintenant leurs règles (section 2), encore à éprouver en playtest. Les six tenues débloquées par les diagnostics sont purement cosmétiques : aucune ne révèle la vérité.
 
 ## 10. Lire et maintenir le classeur
 

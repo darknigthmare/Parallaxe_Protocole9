@@ -38,7 +38,7 @@ try{
   const png=await browser.screenshot();assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),width);assert.equal(png.readUInt32BE(20),height);
   await writeFile(resolve(out,name),png);report.captures.push({file:name,width,height,bytes:png.length});
  }
- const locations=[['hotel','Saint-Clair','SC-01'],['metro','Terminus 09','T9-01'],['clinic','Aile blanche','AB-01'],['cabin','Chalet','CH-01'],['observatory','Observatoire 09','O9-01']];
+ const locations=[['hotel','Saint-Clair','SC-01'],['metro','Terminus 09','T9-01'],['clinic','Aile blanche','AB-01'],['cabin','Chalet','CH-01'],['observatory','Observatoire 09','O9-01'],['archives','Dépôt','AR-01']];
  for(const [index,[levelId,label,id]]of locations.entries()){
   await click('.secondary-action');await browser.waitFor("document.querySelector('.modal-start')");
   await click('.mission-modes button','Lieu au choix');await browser.waitFor("document.querySelector('.location-choices button')");await click('.location-choices button',label);
@@ -80,10 +80,10 @@ try{
  }
  await assertQuiet();await browser.call('Page.reload',{ignoreCache:true});await ready();
  await click('.menu-secondary button','Archives');await browser.waitFor("document.querySelector('.mission-record-archive')");
- assert.equal(await browser.evaluate("document.querySelectorAll('.mission-record-archive [data-note-id]').length"),5);
+ assert.equal(await browser.evaluate("document.querySelectorAll('.mission-record-archive [data-note-id]').length"),6);
  assert.equal(await browser.evaluate("document.querySelectorAll('.archive-grid .unlocked').length"),0,'Field notes do not unlock anomaly spoilers');
  await capture('6-notes-after-reload.png');
- report.checks.push('five notes survive a real page reload while all undiscovered anomaly dossiers stay locked');
+ report.checks.push('six notes survive a real page reload while all undiscovered anomaly dossiers stay locked');
  await click('.modal-top .icon-button');
  // Inspect the Blob produced by the actual export button, without changing its contents.
  await click('.menu-secondary button','Paramètres');await browser.waitFor("document.querySelector('.modal-settings')");
@@ -93,9 +93,9 @@ try{
  const exportedText=await browser.evaluate('__recordsQA.exported.text()'),exported=JSON.parse(exportedText);
  await browser.evaluate('URL.createObjectURL=__recordsQA.createURL');
  assert.equal(exported.format,'parallaxe-training-backup-v2');
- assert.deepEqual(exported.fieldNotes,['SC-01','T9-01','AB-01','CH-01','O9-01']);
+ assert.deepEqual(exported.fieldNotes,['SC-01','T9-01','AB-01','CH-01','O9-01','AR-01']);
  assert.doesNotMatch(exportedText,/seed|token|observer|paragraphs|namedVoiceAllowed/);
- report.checks.push('actual export button produces v2 JSON with five note IDs and no hidden state');
+ report.checks.push('actual export button produces v2 JSON with six note IDs and no hidden state');
  // A disposable local-storage fixture models another device with just one kept note.
  await browser.evaluate("localStorage.setItem('parallaxe-field-notes',JSON.stringify({format:'parallaxe-field-notes-v1',ids:['SC-01']}))");
  await browser.call('Page.reload',{ignoreCache:true});await ready();
@@ -115,7 +115,7 @@ try{
  await capture('backup-notes-preview.png');
  await click('.backup-preview .solid-button');await browser.waitFor("!document.querySelector('.backup-preview')");
  await click('.modal-top .icon-button');await click('.menu-secondary button','Archives');
- await browser.waitFor("document.querySelectorAll('.mission-record-archive [data-note-id]').length===5");
+ await browser.waitFor("document.querySelectorAll('.mission-record-archive [data-note-id]').length===6");
  assert.equal(await browser.evaluate("document.querySelectorAll('.archive-grid .unlocked').length"),0);
  report.checks.push('v2 confirmed import merges notes and immediately refreshes Archives without unlocking anomalies');
  await click('.modal-top .icon-button');
@@ -124,7 +124,7 @@ try{
  await browser.waitFor("!document.querySelector('.backup-preview')");
  assert.deepEqual(await browser.evaluate("JSON.parse(localStorage.getItem('parallaxe-field-notes')).ids"),exported.fieldNotes);
  await click('.modal-top .icon-button');
- report.checks.push('legacy v1 import keeps the five existing notes and requires the same explicit confirmation');
+ report.checks.push('legacy v1 import keeps the six existing notes and requires the same explicit confirmation');
  // Start from a documented local reference checkpoint, then resolve the last case through actual UI.
  // The fixture computes its expected answer outside the page; no oracle ships in the game.
  for(const victory of [true,false]){
@@ -188,6 +188,19 @@ try{
    await browser.waitFor("document.querySelector('.concordance-film h3')?.textContent==='Trois dépositions'");
    await click('.modal-concordance .solid-button','Retour au bilan');
    assert.equal(await browser.evaluate("document.querySelector('.mission-debrief').textContent"),reportBefore);
+   // The three campaign notes are kept: Dossier 09 is available as well. A solo run never opens the team ending.
+   assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.concordance-open')].map(n=>n.dataset.film)"),['concordance','dossier']);
+   await click('.concordance-open[data-film=dossier]');
+   await browser.waitFor("document.querySelector('.concordance-film[data-film=dossier][data-view=scene]')");
+   await capture('dossier-1-salle-desktop.png');
+   for(const [index,title]of ['Le même ordre','La page suivante'].entries()){
+    await click('.concordance-controls button','Plan suivant');
+    await browser.waitFor(`document.querySelector('.concordance-film h3')?.textContent===${JSON.stringify(title)}`);
+    await capture(`dossier-${index+2}-desktop.png`);
+   }
+   await click('.modal-concordance .solid-button','Retour au bilan');
+   await browser.waitFor("!document.querySelector('.modal-panel')&&document.activeElement===document.querySelector('.concordance-open[data-film=dossier]')");
+   report.checks.push('Dossier 09: offered from three kept notes, three WebGL shots, focus restored to its own button');
    await browser.call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
    await browser.waitFor('innerWidth===390');
    report.checks.push('Concordance: clean campaign, static frames in comfort mode, native controls and captions, animated completion/replay, local context loss, unchanged report and restored focus');

@@ -87,6 +87,8 @@ jobs:
         run: npm run test:shadow
       - name: Vérifier le cinquième lieu, les volets partagés et le ciel privé
         run: npm run test:observatory
+      - name: Vérifier la météo commune, la mer, le dépôt d’archives et ses preuves
+        run: npm run test:weather
       - name: Vérifier le suivi courant et les sources A/B
         run: |
           python3 scripts/validate-open-workbook.py
@@ -95,6 +97,10 @@ jobs:
           python3 scripts/validate-records-workbook.py
           python3 scripts/validate-collectibles-workbook.py
           python3 scripts/validate-navigation-workbook.py
+      - name: Vérifier les règles d’équipe, l’image et le confort
+        run: |
+          npm run test:modes
+          npm run test:comfort
       - name: Vérifier la radio et les autorisations
         run: npm run test:radio
       - name: Vérifier l’annulation des actions de l’interface radio
@@ -116,7 +122,7 @@ jobs:
         run: npm run test:browser-menus
       - name: Éprouver le jeu compilé dans Chromium et WebGL logiciel
         run: npm run test:browser-runtime
-      - name: Parcourir les cinq lieux, conserver les consignes et lire les débriefs
+      - name: Parcourir les six lieux, conserver les consignes et lire les débriefs
         run: npm run test:browser-records
       - name: Construire les ZIP PC et sources de cette révision
         run: npm run package:release
@@ -151,5 +157,36 @@ jobs:
         with:
           name: parallaxe-menus-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: outputs/browser-menus/
+          if-no-files-found: warn
+          retention-days: 14
+  browser-modes:
+    name: Coopération à deux navigateurs (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [coop, finale, witness, trial]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Installer les dépendances verrouillées
+        run: npm ci
+      - name: Compiler l’édition indépendante
+        run: npm run build:local
+      - name: Jouer cette partie du parcours d’équipe
+        run: node tests/browser-modes.mjs ${{ matrix.part }}
+      - name: Conserver les captures des règles d’équipe, y compris en échec
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parallaxe-modes-${{ matrix.part }}-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: outputs/browser-modes/
           if-no-files-found: warn
           retention-days: 14

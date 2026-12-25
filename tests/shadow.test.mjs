@@ -11,7 +11,7 @@ import * as THREE from 'three';
 const require=createRequire(import.meta.url),temp=await mkdtemp(join(tmpdir(),'p9-shadow-'));
 const oldDocument=globalThis.document;
 globalThis.document={createElement(){const c={width:0,height:0};c.getContext=()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)});return c;}};
-for(const name of ['avatar','shadow-state','body-shadow','shadow-world']){
+for(const name of ['inspector-anatomy','avatar','shadow-state','body-shadow','shadow-world']){
  let code=ts.transpileModule(await readFile(new URL(`../src/game/${name}.ts`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
  code=code.replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");
  code=code.replace("from 'three'",`from '${pathToFileURL(join(dirname(require.resolve('three')),'three.module.js')).href}'`);

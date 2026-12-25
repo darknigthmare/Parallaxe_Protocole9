@@ -96,11 +96,11 @@ try {
     };
   `);
   source = source.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-  for (const name of ['levels', 'mission-records', 'avatar', 'observatory', 'cabin', 'location-clues', 'locations', 'inspection-data', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
+  for (const name of ['levels', 'mission-records', 'inspector-anatomy','corridor-stretch','avatar', 'material-relief', 'post-fx', 'presence-model', 'weather', 'weather-world', 'inspection-data', 'observatory', 'archives', 'cabin', 'location-clues', 'locations', 'inspection-props', 'observation-state', 'observation-world', 'acoustic-state','spoken-timing','spoken-state','spoken-world', 'shadow-state','body-shadow','shadow-world','footstep-state', 'temporal-state', 'lift-world', 'temporal-world']) {
     let module = ts.transpileModule(fs.readFileSync(path.join(project, `src/game/${name}.ts`), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
     module = module.replace("from 'three'", `from ${JSON.stringify(threeModule)}`);
     module = module.replace(/from '(three\/addons\/[^']+)'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(require.resolve(specifier)).href)}`);
-    module = module.replace(/from '(\.\/(?:levels|mission-records|avatar|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
+    module = module.replace(/from '(\.\/(?:levels|mission-records|inspector-anatomy|corridor-stretch|avatar|material-relief|post-fx|presence-model|presence|weather|weather-world|archives|observatory|cabin|location-clues|locations|inspection-data|inspection-props|observation-state|observation-world|acoustic-state|spoken-timing|spoken-state|spoken-world|shadow-state|body-shadow|shadow-world|footstep-state|temporal-state|lift-world|temporal-world))'/g, (_, specifier) => `from ${JSON.stringify(pathToFileURL(path.join(directory, specifier + '.mjs')).href)}`);
     const compiledModule = path.join(directory, `${name}.mjs`); fs.writeFileSync(compiledModule, module);
     source = source.replace(`from './${name}'`, `from ${JSON.stringify(pathToFileURL(compiledModule).href)}`);
   }
@@ -119,12 +119,12 @@ try {
     const stats=game.getStats();entryStats=stats;
     assert.deepEqual(stats.loadedLevels,['hotel']);
     assert.equal(stats.reflectiveSurfaces,2);
-    for(const id of ['metro','clinic','cabin','observatory'])assert.equal(stats.levelTriangles[id],null);
+    for(const id of ['metro','clinic','cabin','observatory','archives'])assert.equal(stats.levelTriangles[id],null);
   });
   check('first visit builds only that location, retains quality and reuses its resources on return', () => {
     const expected=['hotel'];
     game.setQuality('low');
-    for(const id of ['metro','clinic','cabin','observatory']){
+    for(const id of ['metro','clinic','cabin','observatory','archives']){
       const before=game.getStats();
       game.setView({phase:'reference',levelId:id,effects:[],contextKey:'lazy-'+id});game.update(0);
       expected.push(id);
@@ -161,6 +161,7 @@ try {
     ['clinic','Aile blanche — clinique de nuit','clinic_bed'],
     ['cabin','Chalet de service — module témoin','cabine_table_size'],
     ['observatory','Observatoire 09 — galerie terrestre','observatory_earth'],
+    ['archives','Dépôt d’archives — puits de pluie','paired_stamp'],
   ])check('cached '+id+' restores its original reference after an affected visit and another location',()=>{
     game.setView({phase:'reference',levelId:id,effects:[],relayCode:'0909',contextKey:'base-'+id});game.update(0);
     const root=scene.getObjectByName(name);assert.ok(root);
@@ -210,7 +211,9 @@ try {
         actual.animate(previous);
         if (previous.talking || previous.radioSignal) {
           assert.equal(actual.radio.visible, true, 'The talkie pose must remain functional');
-          assert.equal(actual.shoulders[1].rotation.y, .90);
+          const mouth = actual.head.localToWorld(new THREE.Vector3(0, .03, -.11)), talkie = actual.radio.getWorldPosition(new THREE.Vector3());
+          assert.ok(talkie.distanceTo(mouth) < .13, 'The talkie is held in front of the mouth');
+          assert.ok(new THREE.Vector3(0, 1, 0).transformDirection(actual.radio.matrixWorld).y > .8, 'Its antenna points up');
         } else {
           assert.equal(actual.shoulders[1].rotation.x, 2.25, 'The independent gesture must remain functional');
         }
@@ -726,7 +729,10 @@ try {
     assert.equal(badge.userData.code, '01'); assert.equal(radio.parent.name, 'Right hand'); assert.ok(radio.visible);
     game.setView({ effects: ['avatar_badge_missing'] }); game.update(0); assert.equal(badge.userData.code, '');
     game.setView({ effects: ['avatar_hands_swap'] }); game.update(0); assert.equal(radio.parent.name, 'Left hand');
-    game.setTalking(true); game.update(0); assert.ok(local.getObjectByName('Left shoulder').rotation.x > 1.5);
+    game.setTalking(true); game.update(0); {
+      const at=name=>local.worldToLocal(local.getObjectByName(name).getWorldPosition(new THREE.Vector3())),mouth=local.worldToLocal(local.getObjectByName('Head and helmet').localToWorld(new THREE.Vector3(0,.03,-.11)));
+      assert.ok(at('Handheld radio').distanceTo(mouth) < .13,'The talkie is really raised to the mouth');
+    }
     game.setTalking(false); game.setView({ effects: ['avatar_height_offset'] }); game.update(0);
     assert.equal(local.scale.y, 1.48); assert.equal(game.getPose().y, 1.67, 'Visual growth must not change camera/collision height');
     game.setView({ effects: ['avatar_no_contact'] }); game.update(0); assert.equal(local.position.y, .20);
@@ -1034,7 +1040,7 @@ try {
     assert.ok(game.getPose().z< -10,'Entry-to-diagnostic route must remain walkable');
     game.setInput({forward:0,strafe:0});
     const root=scene.getObjectByName('Observatoire 09 — galerie terrestre');assert.equal(root.visible,true);
-    for(const levelId of ['hotel','metro','clinic','cabin']) {game.setView({levelId,phase:'reference',effects:[]});assert.equal(root.visible,false);}
+    for(const levelId of ['hotel','metro','clinic','cabin','archives']) {game.setView({levelId,phase:'reference',effects:[]});assert.equal(root.visible,false);}
     game.setView({levelId:'hotel',phase:'reference',effects:[]});game.setActive(false);
   });
 
@@ -1092,9 +1098,10 @@ try {
     const shadow=scene.getObjectByName('C9 — projection du corps shadow-self');assert.ok(shadow.visible);
     assert.notDeepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),q);
     for(const quality of ['low','medium','high']){game.setQuality(quality);game.update(.02);assert.equal(shadow.visible,true);}
-    assert.deepEqual(body.getObjectByName('Right shoulder').quaternion.toArray(),q);
+    // The living body only breathes (under a third of a degree); the projection itself never bends it.
+    const still=()=>assert.ok(body.getObjectByName('Right shoulder').quaternion.angleTo(new THREE.Quaternion().fromArray(q))<.005);still();
     const before=game.getPose();game.setView({phase:'inspect',levelId:'hotel',loop:941,effects:[]});game.update(.02);
-    assert.deepEqual(game.getPose(),before);assert.deepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),q);
+    assert.deepEqual(game.getPose(),before);assert.deepEqual(shadow.getObjectByName('Right shoulder').quaternion.toArray(),body.getObjectByName('Right shoulder').quaternion.toArray());still();
     game.setView({phase:'reference',levelId:'hotel',loop:942,effects:['shadow_points']});game.update(.02);assert.equal(game.getShadowFrame().pointing,false);
     game.setObservationActive(false);assert.equal(shadow.visible,false);assert.equal(body.getObjectByName('Foot contact shadow').visible,true);game.setObservationActive(true);
   });
@@ -1194,7 +1201,7 @@ try {
     game.setPose({x:0,y:1.67,z:9,yaw:Math.atan2(1.8,-dz),pitch:Math.atan2(-.05,Math.hypot(1.8,dz))});
     for(let i=0;i<8;i++)game.update(0);
   }
-  for(const [id,noteId]of [['hotel','SC-01'],['metro','T9-01'],['clinic','AB-01'],['cabin','CH-01'],['observatory','O9-01']])check('physical field document is reachable by the actual scene Raycaster in '+id,()=>{
+  for(const [id,noteId]of [['hotel','SC-01'],['metro','T9-01'],['clinic','AB-01'],['cabin','CH-01'],['observatory','O9-01'],['archives','AR-01']])check('physical field document is reachable by the actual scene Raycaster in '+id,()=>{
     aimFieldDocument(id);
     assert.equal(game.getTarget()?.id,'mission-note');assert.deepEqual(game.getMissionDocument(),{id:noteId,levelId:id});
     const board=scene.getObjectByName('Consigne de relève — support physique');
@@ -1228,6 +1235,58 @@ try {
     aimFieldDocument('hotel');game.setView({phase:'reference',levelId:'metro',contextKey:'replacement',loop:2});assert.equal(game.getMissionDocument(),null);
   });
   game.setView({phase:'reference',levelId:'hotel',effects:[]});game.setActive(false);game.update(0);
+  check('A26: eye, bodies, doors and widths share one metric scale in every location',()=>{
+    game.setActive(true);
+    for(const id of ['hotel','metro','clinic','cabin','observatory','archives']){
+      game.setView({phase:'reference',levelId:id,effects:[],contextKey:'scale-'+id});game.setPose({x:0,z:9,yaw:0,pitch:0});game.update(0);scene.updateMatrixWorld(true);
+      assert.ok(Math.abs(renderer.camera.position.y-1.67)<.03,id);
+      // Real walkable width at the entry, from collisions.
+      const reach=side=>{game.setPose({x:0,z:9,yaw:0,pitch:0});for(let i=0;i<240;i++){game.setInput({forward:0,strafe:side,sprint:false});game.update(.05);}game.setInput({forward:0,strafe:0,sprint:false});return game.getPose().x;};
+      const width=reach(1)-reach(-1);assert.ok(width>3&&width<9,`${id} ${width}`);
+    }
+    game.setView({phase:'reference',levelId:'hotel',effects:[]});game.update(0);
+    for(const slot of [0,1,2,3]){const m=createInspector({id:'s'+slot,name:'S',slot},{nameplate:false});m.root.updateMatrixWorld(true);const h=new THREE.Box3().setFromObject(m.root,true).getSize(new THREE.Vector3()).y;assert.ok(h>1.6&&h<2.0,`${slot} ${h}`);m.dispose();}
+  });
+  check('A32: each quality keeps the same visible proof for every visual case',()=>{
+    const state=root=>{const out=[];(function walk(o){if(!o.visible)return;const m=o.material;if(o.isMesh)out.push([o.uuid,...[...o.position.toArray(),...o.quaternion.toArray(),...o.scale.toArray()].map(v=>+v.toFixed(5)),o.geometry?.uuid,m&&!Array.isArray(m)?[m.uuid,m.color?.getHex(),m.emissive?.getHex(),+(m.emissiveIntensity??0).toFixed(3),+(m.opacity??1).toFixed(3)].join():''].join());for(const c of o.children)walk(c);})(root);return out;};
+    const cases=[...SCENE_EFFECTS];assert.ok(cases.length>60);
+    for(const id of cases){
+      const views=[];for(const quality of ['low','medium','high']){
+        game.setQuality(quality);
+        game.setView({phase:'reference',levelId:'hotel',effects:[],contextKey:'proof'});game.update(0);game.setView({phase:'inspect',levelId:'hotel',effects:[id],contextKey:'proof',loop:1});game.setPose({x:0,z:4,yaw:0,pitch:0});game.update(0);
+        views.push(state(scene));
+      }
+      const base=new Set(views[0]);for(const v of views.slice(1)){assert.equal(v.length,base.size,id);assert.deepEqual(v.filter(x=>!base.has(x)).slice(0,3),[],id);}
+    }
+    game.setQuality('high');game.setView({phase:'reference',levelId:'hotel',effects:[]});game.update(0);
+  });
+  check('a colleague at the same spot leaves the main view but stays in mirrors, then comes back',()=>{
+    game.setView({phase:'reference',levelId:'hotel',effects:[]});game.setPose({x:0,z:4,yaw:0,pitch:0});const original=renderer.render,seen=[];
+    const at=x=>{game.setPeers([{id:'close',name:'Close',slot:1,connected:true,pose:{x,y:1.65,z:4,yaw:0,pitch:0}}]);for(let i=0;i<40;i++)game.update(.05);};
+    renderer.render=function(s,c){const badge=[];s.traverse(o=>{if(o.userData.inspect?.id==='player'&&o.userData.inspect.label==='Close')badge.push(o);});const body=[];for(const root of badge)root.traverse(o=>{if(o.isMesh)body.push(o.layers.mask);});if(body.length)seen.push([c===renderer.camera,body]);return original.call(this,s,c);};
+    try{at(.1);assert.ok(seen.length);const near=seen.at(-1)[1];assert.ok(near.every(m=>m===2),'Only the mirror layer');at(2);assert.ok(seen.at(-1)[1].some(m=>m&1),'Visible again');}
+    finally{renderer.render=original;game.setPeers([]);game.update(0);}
+  });
+  check('hall_stretch: longer and countable for one perception, same metres for the network, exact return',()=>{
+    const state=()=>{const out=[];scene.updateMatrixWorld(true);scene.traverse(o=>{if(o.isMesh||o.isLight)out.push([o.uuid,o.geometry?.uuid,o.parent.uuid,...o.matrixWorld.elements.map(n=>+n.toFixed(6))]);});return out;};
+    const posts=side=>{const rows=new Set();scene.traverse(o=>{for(const part of o.userData.parts??[])if(part.post){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)if(p.getX(i)*side>3.5&&Math.abs(p.getY(i)-.935)<.002)rows.add(Math.round(p.getZ(i)*1));}});return rows.size;};
+    const walk=effects=>{game.setView({phase:'inspect',levelId:'hotel',effects,contextKey:'stretch',loop:2});game.setPose({x:0,z:9,yaw:0,pitch:0});const track=[];for(let i=0;i<260;i++){game.setInput({forward:1,strafe:i%50<8?.4:0,sprint:false});game.update(.05);track.push([game.getPose().x,game.getPose().z,renderer.camera.position.z,renderer.camera.fov]);}game.setInput({forward:0,strafe:0});return track;};
+    const normal=walk([]),few=posts(1),view=effects=>game.setView({phase:'inspect',levelId:'hotel',effects,contextKey:'stretch',loop:2});
+    view([]);const before=state();view(['hall_stretch']);assert.notDeepEqual(state(),before);view([]);assert.deepEqual(state(),before);
+    const longer=walk(['hall_stretch']),many=posts(1);
+    assert.deepEqual(longer.map(p=>p.slice(0,2)),normal.map(p=>p.slice(0,2)),'Collisions and network positions are the common ones');
+    assert.equal(many,few+3);assert.ok(longer.every((p,i)=>p[3]===normal[i][3]));
+    let previous=null;for(const [,z,camera] of longer){assert.ok(camera<=z+1e-6&&camera>=z-4.2001);if(previous)assert.ok(Math.abs(camera-previous[1])<=1.401*Math.abs(z-previous[0])+1e-6);previous=[z,camera];}
+    game.setPeers([{id:'far',name:'Far',slot:1,connected:true,pose:{x:1,y:1.65,z:-12,yaw:0,pitch:0}}]);for(let i=0;i<4;i++)game.update(.05);
+    let far=null;scene.traverse(o=>{if(o.userData.inspect?.label==='Far')far=o.getWorldPosition(new THREE.Vector3());});assert.ok(Math.abs(far.z+16.2)<.02,`${far.z}`);game.setPeers([]);view([]);assert.equal(posts(1),few);game.update(0);
+  });
+  check('P0 is visible only as a public state and never becomes an inspectable support',()=>{
+    game.setView({phase:'inspect',levelId:'hotel',effects:[],loop:3,contextKey:'p0'});game.setPose({x:0,z:4,yaw:0,pitch:0});
+    const figure=scene.getObjectByName('Présence P0 — règle d’équipe');assert.ok(figure);assert.equal(figure.visible,false);
+    game.setPresence({phase:'active',x:0,z:0,progress:0,watched:true,contact:false});game.update(.02);assert.equal(figure.visible,true);assert.equal(figure.userData.inspect,undefined);
+    game.setView({phase:'inspect',levelId:'hotel',effects:[],loop:4,contextKey:'p0'});game.update(.02);assert.equal(figure.visible,false,'A new passage forgets it');
+    game.setView({phase:'reference',levelId:'hotel',effects:[],loop:5});game.setPresence({phase:'active',x:0,z:0,progress:0,watched:true,contact:false});game.update(.02);assert.equal(figure.visible,false,'Never in the reference passage');
+  });
   check('quality caps, peer cleanup and ready callback are consistent', () => {
     game.setQuality('medium'); assert.equal(renderer.pixelRatio, 1.25);
     game.setQuality('low'); assert.equal(renderer.pixelRatio, 1);
@@ -1248,7 +1307,7 @@ try {
     game.dispose(); game.dispose(); assert.ok(renderer.disposed);
     for (const resource of resources) assert.equal(disposals.get(resource), 1, `Resource ${resource.type} was leaked or disposed twice`);
   });
-  for(const visit of [null,'observatory'])check('partial scene teardown releases each constructed resource once ('+(visit??'hotel only')+')',()=>{
+  for(const visit of [null,'observatory','archives'])check('partial scene teardown releases each constructed resource once ('+(visit??'hotel only')+')',()=>{
     const partial=createScene({clientWidth:1440,clientHeight:900});
     try{
       if(visit)partial.setView({phase:'reference',levelId:visit,effects:[]});

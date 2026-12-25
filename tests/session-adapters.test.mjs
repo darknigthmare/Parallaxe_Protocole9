@@ -16,7 +16,7 @@ const temporary=await mkdtemp(join(tmpdir(),'parallaxe-adapters-'));
 const domainDir=join(temporary,'domain');
 await mkdir(domainDir);
 try{
-  for(const name of ['levels','catalog','rules','session','radio-config']){
+  for(const name of ['levels','catalog','rules','presence','session','radio-config']){
     const source=await readFile(join(project,'src/game',`${name}.ts`),'utf8');
     const output=stripTypeScriptTypes(source).replace(/from '(\.\/[^']+)'/g,"from '$1.mjs'");
     await writeFile(join(domainDir,`${name}.mjs`),output);
